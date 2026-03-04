@@ -1,0 +1,169 @@
+{
+  "projectType": "saas",
+  "projectName": "Fluxer",
+  "projectDescription": "A free and open source instant messaging and VoIP platform for friends, groups, and communities",
+  "theme": "maple",
+  "primaryColor": "#4544dc",
+  "lightColor": "#9c9cec",
+  "darkColor": "#040404",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "authentication"
+            ]
+          },
+          {
+            "group": "Core Features",
+            "pages": [
+              "features/messaging",
+              "features/voice-and-video",
+              "features/communities",
+              "features/custom-expressions",
+              "features/media-and-embeds"
+            ]
+          },
+          {
+            "group": "Self-Hosting",
+            "pages": [
+              "self-hosting/overview",
+              "self-hosting/quickstart",
+              "self-hosting/configuration",
+              "self-hosting/architecture",
+              "self-hosting/voice-setup",
+              "self-hosting/scaling",
+              "self-hosting/upgrading"
+            ]
+          },
+          {
+            "group": "Bot Development",
+            "pages": [
+              "bots/overview",
+              "bots/creating-a-bot",
+              "bots/gateway-connection",
+              "bots/commands-and-interactions",
+              "bots/webhooks"
+            ]
+          },
+          {
+            "group": "WebSocket Gateway",
+            "pages": [
+              "gateway/overview",
+              "gateway/connection-lifecycle",
+              "gateway/opcodes",
+              "gateway/events",
+              "gateway/close-codes"
+            ]
+          },
+          {
+            "group": "Topics",
+            "pages": [
+              "topics/snowflakes",
+              "topics/permissions",
+              "topics/rate-limits",
+              "topics/oauth2",
+              "topics/error-codes",
+              "topics/audit-log",
+              "topics/voice",
+              "topics/media-proxy"
+            ]
+          },
+          {
+            "group": "Resources",
+            "pages": [
+              "resources/overview",
+              "resources/users",
+              "resources/guilds",
+              "resources/channels",
+              "resources/messages",
+              "resources/invites",
+              "resources/webhooks",
+              "resources/oauth2",
+              "resources/billing",
+              "resources/premium",
+              "resources/expressions"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "HTTP API",
+            "pages": [
+              "api-reference/introduction",
+              "api-reference/authentication",
+              "api-reference/endpoints"
+            ]
+          },
+          {
+            "group": "Media Proxy API",
+            "pages": [
+              "api-reference/media-proxy/overview",
+              "api-reference/media-proxy/endpoints"
+            ]
+          },
+          {
+            "group": "Relay Directory API",
+            "pages": [
+              "api-reference/relay/overview",
+              "api-reference/relay/endpoints"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "DevOps",
+        "groups": [
+          {
+            "group": "Infrastructure",
+            "pages": [
+              "devops/overview",
+              "devops/livekitctl",
+              "devops/cassandra",
+              "devops/monitoring",
+              "devops/backup-and-restore"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Real-time messaging with reactions, threads, and typing indicators",
+    "Voice and video calls powered by LiveKit with screen sharing",
+    "Communities (guilds) with text and voice channels organized into categories",
+    "Custom emojis and stickers for personalization",
+    "Rich media support with link previews, image/video attachments, and GIF search",
+    "Granular permissions system for channels and communities",
+    "OAuth2 authentication for third-party integrations",
+    "Self-hostable with full control over data",
+    "WebSocket Gateway API for real-time events",
+    "HTTP REST API for bots and integrations",
+    "Bot and webhook support for automation",
+    "Full-text search powered by Meilisearch",
+    "Desktop and web clients built with React and Electron"
+  ],
+  "publicApiSurface": [
+    "WebSocket Gateway - Real-time events and presence",
+    "HTTP REST API - Users, guilds, channels, messages, webhooks",
+    "OAuth2 - Authentication and authorization",
+    "Media Proxy API - Image and video processing",
+    "Relay Directory API - Federation relay discovery",
+    "Admin API - Instance management and moderation",
+    "Bot API - Creating and managing bot accounts",
+    "Webhook API - Event subscriptions",
+    "LiveKit Integration - Voice and video infrastructure",
+    "Gateway Opcodes - IDENTIFY, RESUME, HEARTBEAT, PRESENCE_UPDATE, VOICE_STATE_UPDATE",
+    "Gateway Events - MESSAGE_CREATE, GUILD_CREATE, CHANNEL_CREATE, PRESENCE_UPDATE",
+    "REST Endpoints - /users, /guilds, /channels, /messages, /invites, /webhooks",
+    "Authentication - /auth/login, /auth/register, /oauth2/authorize"
+  ]
+}
