@@ -1,0 +1,567 @@
+---
+title: 'Custom Expressions'
+description: 'Create and manage custom emojis and stickers for personalized communication'
+icon: 'face-laugh'
+---
+
+## Overview
+
+Fluxer allows communities to create custom emojis and stickers, enabling unique and personalized expression. These custom assets can be used in messages, reactions, and across the platform.
+
+<CardGroup cols={2}>
+  <Card title="Custom Emojis" icon="face-smile">
+    Animated and static emojis unique to your community
+  </Card>
+  <Card title="Custom Stickers" icon="note-sticky">
+    Larger expressive images for rich communication
+  </Card>
+  <Card title="Global Usage" icon="globe">
+    Premium feature to use expressions across all communities
+  </Card>
+  <Card title="Bulk Import" icon="upload">
+    Import multiple expressions at once
+  </Card>
+</CardGroup>
+
+## Custom Emojis
+
+Custom emojis are community-specific reaction images that can be static (PNG) or animated (GIF).
+
+### Creating Emojis
+
+<CodeGroup>
+```typescript Single Emoji
+import {EmojiService} from '@fluxer/api/src/guild/services/content/EmojiService';
+
+const emoji = await emojiService.createEmoji({
+  user,
+  guildId,
+  name: 'partyblob',
+  image: 'data:image/png;base64,iVBORw0KGg...' // Base64-encoded image
+}, 'Added custom emoji for celebrations');
+
+// Response:
+// {
+//   id: "123456789",
+//   name: "partyblob",
+//   animated: false,
+//   available: true
+// }
+```
+
+```typescript Bulk Import
+// Import multiple emojis at once
+const result = await emojiService.bulkCreateEmojis({
+  user,
+  guildId,
+  emojis: [
+    { name: 'happyblob', image: 'data:image/png;base64,...' },
+    { name: 'sadblob', image: 'data:image/png;base64,...' },
+    { name: 'thinkingblob', image: 'data:image/gif;base64,...' }
+  ]
+}, 'Imported blob emoji pack');
+
+// Returns:
+// {
+//   success: [...], // Successfully created emojis
+//   failed: [       // Failed emojis with error messages
+//     { name: 'invalidblob', error: 'Image too large' }
+//   ]
+// }
+```
+</CodeGroup>
+
+### Emoji Limits
+
+Emoji slots are based on guild features:
+
+<Tabs>
+  <Tab title="Standard Guilds">
+    - **50** static emojis
+    - **50** animated emojis
+    - Total: **100** emoji slots
+    
+    ```typescript
+    // Check current usage
+    const emojis = await guildRepository.listEmojis(guildId);
+    const staticCount = emojis.filter(e => !e.isAnimated).length;
+    const animatedCount = emojis.filter(e => e.isAnimated).length;
+    
+    console.log(`Using ${staticCount}/50 static, ${animatedCount}/50 animated`);
+    ```
+  </Tab>
+  
+  <Tab title="MORE_EMOJI Feature">
+    - **100** static emojis
+    - **100** animated emojis
+    - Total: **200** emoji slots
+    
+    ```typescript
+    if (guild.features.includes(GuildFeatures.MORE_EMOJI)) {
+      // Elevated limits apply
+    }
+    ```
+  </Tab>
+  
+  <Tab title="UNLIMITED_EMOJI Feature">
+    - **Unlimited** static emojis
+    - **Unlimited** animated emojis
+    
+    ```typescript
+    if (guild.features.includes(GuildFeatures.UNLIMITED_EMOJI)) {
+      // No limits on emoji creation
+    }
+    ```
+  </Tab>
+</Tabs>
+
+### Image Requirements
+
+<ResponseField name="Format" type="string" required>
+  PNG (static) or GIF (animated)
+</ResponseField>
+
+<ResponseField name="Size" type="string" required>
+  Maximum 256 KB per emoji
+</ResponseField>
+
+<ResponseField name="Dimensions" type="string">
+  Recommended: 128x128 pixels (square)
+</ResponseField>
+
+<ResponseField name="Animation" type="boolean">
+  Automatically detected from file format (GIF = animated)
+</ResponseField>
+
+### Using Custom Emojis
+
+<CodeGroup>
+```typescript In Messages
+// Use in message content with :name: syntax
+const message = await messageSendService.sendMessage({
+  user,
+  channelId,
+  data: {
+    content: 'Check out this emoji :partyblob:'
+  },
+  requestCache
+});
+```
+
+```typescript In Reactions
+// React with custom emoji using name:id format
+await messageReactionService.addReaction({
+  authChannel,
+  messageId,
+  emoji: 'partyblob:123456789',
+  userId
+});
+```
+
+```typescript External Emoji (Premium)
+// Use emojis from other guilds with global expressions feature
+const hasGlobalExpressions = resolveLimitSafe(
+  limitConfig,
+  context,
+  'feature_global_expressions',
+  0
+);
+
+if (hasGlobalExpressions === 0 && emoji.guildId !== currentGuildId) {
+  throw new Error('Custom emojis require premium outside source guild');
+}
+```
+</CodeGroup>
+
+### Managing Emojis
+
+<Tabs>
+  <Tab title="Update">
+    ```typescript
+    // Rename an emoji
+    const updated = await emojiService.updateEmoji({
+      userId,
+      guildId,
+      emojiId,
+      name: 'superpartyblob'
+    }, 'Renamed emoji');
+    ```
+  </Tab>
+  
+  <Tab title="Delete">
+    ```typescript
+    // Delete an emoji
+    await emojiService.deleteEmoji({
+      userId,
+      guildId,
+      emojiId,
+      purge: false // Set true to purge from CDN immediately
+    }, 'Removed unused emoji');
+    ```
+    
+    <Warning>
+    Setting `purge: true` requires the `EXPRESSION_PURGE_ALLOWED` guild feature and immediately removes the asset from CDN.
+    </Warning>
+  </Tab>
+  
+  <Tab title="List">
+    ```typescript
+    // Get all emojis for a guild
+    const emojis = await emojiService.getEmojis({
+      userId,
+      guildId,
+      requestCache
+    });
+    
+    // Response includes creator information
+    emojis.forEach(emoji => {
+      console.log(`${emoji.name} created by ${emoji.user.username}`);
+    });
+    ```
+  </Tab>
+</Tabs>
+
+## Custom Stickers
+
+Stickers are larger expressive images that can be sent as standalone messages.
+
+### Creating Stickers
+
+<CodeGroup>
+```typescript Single Sticker
+import {StickerService} from '@fluxer/api/src/guild/services/content/StickerService';
+
+const sticker = await stickerService.createSticker({
+  user,
+  guildId,
+  name: 'Happy Face',
+  description: 'A very happy face!',
+  tags: ['happy', 'smile', 'joy'],
+  image: 'data:image/png;base64,iVBORw0KGg...'
+}, 'Added happy sticker');
+```
+
+```typescript Bulk Import
+const result = await stickerService.bulkCreateStickers({
+  user,
+  guildId,
+  stickers: [
+    {
+      name: 'Thumbs Up',
+      description: 'Approval gesture',
+      tags: ['approve', 'yes', 'good'],
+      image: 'data:image/png;base64,...'
+    },
+    {
+      name: 'Heart',
+      description: 'Love and affection',
+      tags: ['love', 'heart', 'care'],
+      image: 'data:image/png;base64,...'
+    }
+  ]
+}, 'Imported sticker pack');
+```
+</CodeGroup>
+
+### Sticker Limits
+
+<Tabs>
+  <Tab title="Standard Guilds">
+    **5** stickers per guild
+    
+    ```typescript
+    const stickers = await guildRepository.listStickers(guildId);
+    if (stickers.length >= 5) {
+      throw new MaxGuildStickersStaticError(5);
+    }
+    ```
+  </Tab>
+  
+  <Tab title="MORE_STICKERS Feature">
+    **100** stickers per guild
+    
+    ```typescript
+    if (guild.features.includes(GuildFeatures.MORE_STICKERS)) {
+      // Can create up to 100 stickers
+    }
+    ```
+  </Tab>
+  
+  <Tab title="UNLIMITED_STICKERS Feature">
+    **Unlimited** stickers
+    
+    ```typescript
+    if (guild.features.includes(GuildFeatures.UNLIMITED_STICKERS)) {
+      // No limit on sticker creation
+    }
+    ```
+  </Tab>
+</Tabs>
+
+### Sticker Requirements
+
+<ResponseField name="Format" type="string" required>
+  PNG (static) or APNG/Lottie (animated)
+</ResponseField>
+
+<ResponseField name="Size" type="string" required>
+  Maximum 512 KB per sticker
+</ResponseField>
+
+<ResponseField name="Dimensions" type="string">
+  Recommended: 320x320 pixels
+</ResponseField>
+
+<ResponseField name="Name" type="string" required>
+  2-30 characters, descriptive name
+</ResponseField>
+
+<ResponseField name="Description" type="string">
+  Optional description up to 100 characters
+</ResponseField>
+
+<ResponseField name="Tags" type="array" required>
+  1-5 searchable tags for discovery
+</ResponseField>
+
+### Using Stickers
+
+```typescript
+// Send a message with a sticker
+const message = await messageSendService.sendMessage({
+  user,
+  channelId,
+  data: {
+    sticker_ids: [stickerId],
+    content: 'Optional message with sticker'
+  },
+  requestCache
+});
+
+// Stickers are rendered as large images in the message
+```
+
+### Managing Stickers
+
+<CodeGroup>
+```typescript Update
+// Update sticker metadata
+const updated = await stickerService.updateSticker({
+  userId,
+  guildId,
+  stickerId,
+  name: 'Super Happy Face',
+  description: 'An extremely happy face!',
+  tags: ['happy', 'smile', 'joy', 'ecstatic']
+}, 'Updated sticker details');
+```
+
+```typescript Delete
+// Remove a sticker
+await stickerService.deleteSticker({
+  userId,
+  guildId,
+  stickerId,
+  purge: false
+}, 'Removed unused sticker');
+```
+
+```typescript List
+// Get all stickers for a guild
+const stickers = await stickerService.getStickers({
+  userId,
+  guildId,
+  requestCache
+});
+```
+</CodeGroup>
+
+## Permissions
+
+Expression management requires specific permissions:
+
+<ResponseField name="CREATE_EXPRESSIONS" type="Permission" required>
+  Required to create custom emojis and stickers
+</ResponseField>
+
+<ResponseField name="MANAGE_EXPRESSIONS" type="Permission" required>
+  Required to edit or delete emojis/stickers
+</ResponseField>
+
+<ResponseField name="USE_EXTERNAL_EMOJIS" type="Permission">
+  Required to use custom emojis from other guilds in this guild
+</ResponseField>
+
+### Permission Checks
+
+```typescript
+// Check if user can create expressions
+await contentHelpers.checkCreateExpressionsPermission({
+  userId,
+  guildId
+});
+
+// Check if user can modify (requires permission OR be the creator)
+await contentHelpers.checkModifyExpressionPermission({
+  userId,
+  guildId,
+  creatorId: emoji.creatorId
+});
+```
+
+## Audit Logging
+
+All expression operations are logged for moderation:
+
+<AccordionGroup>
+  <Accordion title="EMOJI_CREATE">
+    Logged when custom emoji is created
+    ```typescript
+    {
+      action: AuditLogActionType.EMOJI_CREATE,
+      target_id: emojiId,
+      user_id: creatorId,
+      changes: [{
+        key: 'name',
+        new_value: 'partyblob'
+      }]
+    }
+    ```
+  </Accordion>
+  
+  <Accordion title="EMOJI_UPDATE">
+    Logged when emoji is renamed
+  </Accordion>
+  
+  <Accordion title="EMOJI_DELETE">
+    Logged when emoji is removed
+  </Accordion>
+  
+  <Accordion title="STICKER_CREATE / UPDATE / DELETE">
+    Similar logging for sticker operations
+  </Accordion>
+</AccordionGroup>
+
+## Gateway Events
+
+Expression changes are synchronized in real-time:
+
+```typescript
+// GUILD_EMOJIS_UPDATE event
+{
+  "t": "GUILD_EMOJIS_UPDATE",
+  "d": {
+    "guild_id": "123456789",
+    "emojis": [
+      {
+        "id": "987654321",
+        "name": "partyblob",
+        "animated": false,
+        "available": true
+      }
+    ]
+  }
+}
+
+// GUILD_STICKERS_UPDATE event
+{
+  "t": "GUILD_STICKERS_UPDATE",
+  "d": {
+    "guild_id": "123456789",
+    "stickers": [...]
+  }
+}
+```
+
+## Best Practices
+
+<Steps>
+  <Step title="Optimize Image Sizes">
+    Compress images before uploading to stay under size limits. Use tools like ImageOptim or TinyPNG.
+  </Step>
+  
+  <Step title="Use Descriptive Names">
+    Name emojis clearly so members can easily find and use them: `:partyblob:` not `:pb1:`
+  </Step>
+  
+  <Step title="Organize with Categories">
+    For guilds with many emojis, create a consistent naming scheme: `:cat_happy:`, `:cat_sad:`, `:dog_happy:`
+  </Step>
+  
+  <Step title="Tag Stickers Effectively">
+    Use relevant, searchable tags so members can find the right sticker quickly
+  </Step>
+  
+  <Step title="Monitor Usage">
+    Track which expressions are popular and remove unused ones to free up slots
+  </Step>
+  
+  <Step title="Respect Copyright">
+    Only upload original content or images you have permission to use
+  </Step>
+</Steps>
+
+## Expression Asset Storage
+
+Expressions are stored on Fluxer's CDN:
+
+```typescript
+// Emoji CDN URLs
+const emojiUrl = `https://cdn.fluxer.com/emojis/${emojiId}.${animated ? 'gif' : 'png'}`;
+
+// Sticker CDN URLs  
+const stickerUrl = `https://cdn.fluxer.com/stickers/${stickerId}.png`;
+
+// Assets are automatically uploaded when created
+await avatarService.uploadEmoji({
+  prefix: 'emojis',
+  emojiId,
+  imageBuffer,
+  contentType: 'image/png'
+});
+```
+
+<Info>
+Expression assets are cached globally on the CDN for fast delivery. Purging (`purge: true`) removes them immediately but requires special guild features.
+</Info>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Image Upload Fails">
+    - Check file size (256 KB for emojis, 512 KB for stickers)
+    - Verify image format (PNG or GIF)
+    - Ensure image is valid and not corrupted
+    - Check that you haven't reached your emoji/sticker limit
+  </Accordion>
+  
+  <Accordion title="Can't Use External Emoji">
+    - Verify you have `USE_EXTERNAL_EMOJIS` permission in the target guild
+    - Check if you have global expressions enabled (premium feature)
+    - Ensure the emoji still exists in its source guild
+  </Accordion>
+  
+  <Accordion title="Expression Doesn't Appear">
+    - Clear client cache and reload
+    - Verify the expression wasn't deleted
+    - Check that `available` is `true`
+    - Ensure you're looking in the correct guild
+  </Accordion>
+</AccordionGroup>
+
+## Related Resources
+
+<CardGroup cols={2}>
+  <Card title="Communities" icon="users" href="/features/communities">
+    Learn about guild features and limits
+  </Card>
+  <Card title="Messaging" icon="message" href="/features/messaging">
+    Use expressions in messages and reactions
+  </Card>
+  <Card title="Media & Embeds" icon="image" href="/features/media-and-embeds">
+    Understand media handling
+  </Card>
+  <Card title="API Reference" icon="code" href="/api-reference">
+    Complete API documentation
+  </Card>
+</CardGroup>

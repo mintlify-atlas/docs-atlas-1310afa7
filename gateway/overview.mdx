@@ -1,0 +1,206 @@
+---
+title: Gateway Overview
+description: Real-time WebSocket API for receiving events and managing connections
+---
+
+The Fluxer Gateway is a WebSocket-based real-time API that enables clients to receive events about guilds, messages, presence updates, and more. It provides bidirectional communication between clients and the Fluxer platform.
+
+## Key Features
+
+<CardGroup cols={2}>
+  <Card title="Real-time Events" icon="bolt">
+    Receive instant updates for messages, guild changes, and user presence
+  </Card>
+  <Card title="Compression Support" icon="compress">
+    Optional zstd-stream compression for reduced bandwidth usage
+  </Card>
+  <Card title="Session Management" icon="clock-rotate-left">
+    Resume interrupted sessions without missing events
+  </Card>
+  <Card title="Rate Limiting" icon="shield">
+    Built-in rate limiting to prevent abuse (120 events/60s)
+  </Card>
+</CardGroup>
+
+## Gateway URL
+
+Connect to the Gateway using the WebSocket URL obtained from the `/gateway/bot` endpoint:
+
+```
+wss://gateway.fluxer.example/?v=1&encoding=json
+```
+
+### Query Parameters
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `v` | integer | Yes | Gateway API version (currently `1`) |
+| `encoding` | string | No | Message encoding format (`json`, default) |
+| `compress` | string | No | Compression algorithm (`zstd-stream` or none) |
+
+<Note>
+  The Gateway currently supports **version 1** only. Connecting without `v=1` will result in close code 4012 (Invalid API Version).
+</Note>
+
+## Connection Flow
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Gateway
+    
+    Client->>Gateway: WebSocket Connect (v=1&encoding=json)
+    Gateway->>Client: Hello (op: 10)
+    Note over Client: Start heartbeat timer
+    Client->>Gateway: Identify (op: 2)
+    Gateway->>Client: Ready (op: 0)
+    loop Heartbeat
+        Gateway->>Client: Heartbeat Request (op: 1)
+        Client->>Gateway: Heartbeat ACK (op: 1)
+        Gateway->>Client: Heartbeat ACK (op: 11)
+    end
+    Gateway->>Client: Dispatch Events (op: 0)
+```
+
+## Message Format
+
+All Gateway messages follow this JSON structure:
+
+<CodeGroup>
+```json Client → Server
+{
+  "op": 2,
+  "d": {
+    "token": "your.auth.token",
+    "properties": {
+      "os": "linux",
+      "browser": "fluxer-client",
+      "device": "fluxer-client"
+    }
+  }
+}
+```
+
+```json Server → Client
+{
+  "op": 0,
+  "t": "MESSAGE_CREATE",
+  "s": 42,
+  "d": {
+    "id": "1234567890",
+    "content": "Hello, world!",
+    "channel_id": "9876543210"
+  }
+}
+```
+</CodeGroup>
+
+### Message Fields
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `op` | integer | [Opcode](/gateway/opcodes) identifying the message type |
+| `d` | mixed | Event data (type varies by opcode) |
+| `s` | integer | Sequence number (for dispatch events only) |
+| `t` | string | Event name (for dispatch events only) |
+
+## Configuration Constants
+
+The Gateway enforces several limits and intervals defined in the source code:
+
+<Info>
+  These values are extracted from `fluxer_gateway/src/utils/constants.erl`.
+</Info>
+
+| Constant | Value | Description |
+|----------|-------|-------------|
+| **Heartbeat Interval** | 41,250 ms | Time between heartbeat requests |
+| **Heartbeat Timeout** | 45,000 ms | Maximum time to wait for heartbeat ACK |
+| **Max Payload Size** | 4,096 bytes | Maximum size of incoming messages |
+| **Rate Limit Window** | 60,000 ms | Time window for rate limiting |
+| **Rate Limit Max Events** | 120 | Maximum events per window |
+| **Guild Members Rate Limit** | 3 requests/10s | Rate limit for REQUEST_GUILD_MEMBERS |
+
+## Connection Requirements
+
+<Steps>
+  <Step title="Obtain Gateway URL">
+    Call `GET /gateway/bot` to get the WebSocket URL and session limits
+  </Step>
+  
+  <Step title="Establish WebSocket Connection">
+    Connect with query parameters: `v=1&encoding=json`
+  </Step>
+  
+  <Step title="Receive Hello">
+    Wait for the Hello message (opcode 10) containing heartbeat interval
+  </Step>
+  
+  <Step title="Start Heartbeating">
+    Begin sending heartbeats at the specified interval
+  </Step>
+  
+  <Step title="Identify or Resume">
+    Send Identify (opcode 2) for new sessions or Resume (opcode 6) for reconnection
+  </Step>
+  
+  <Step title="Receive Ready">
+    Process the Ready event containing user, guild, and session data
+  </Step>
+</Steps>
+
+## Rate Limiting
+
+The Gateway implements two types of rate limiting:
+
+### General Rate Limit
+
+<Warning>
+  Sending more than **120 events within 60 seconds** will result in immediate disconnection with close code 4008 (Rate Limited).
+</Warning>
+
+Rate-limited operations:
+- Heartbeat (opcode 1)
+- Identify (opcode 2) 
+- Presence Update (opcode 3)
+- Voice State Update (opcode 4)
+- Resume (opcode 6)
+- Lazy Request (opcode 14)
+
+### Opcode-Specific Limits
+
+**REQUEST_GUILD_MEMBERS** (opcode 8):
+- Maximum **3 requests per 10 seconds**
+- Exceeding this limit results in close code 4008
+
+**VOICE_STATE_UPDATE** (opcode 4):
+- Maximum **10 updates per second**
+- Exceeding this limit queues updates (max queue: 64)
+- Queue is processed at 100ms intervals
+
+## Client IP Detection
+
+The Gateway extracts the client's real IP address from the `X-Forwarded-For` header when present, with support for:
+
+- IPv4 addresses (with or without port)
+- IPv6 addresses (bracketed or unbracketed)
+- Multiple forwarded addresses (uses first valid entry)
+
+This is implemented in `gateway_handler.erl:extract_client_ip/1`.
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Connection Lifecycle" icon="diagram-project" href="/gateway/connection-lifecycle">
+    Learn about connecting, identifying, resuming, and heartbeating
+  </Card>
+  <Card title="Opcodes" icon="hashtag" href="/gateway/opcodes">
+    Reference for all Gateway opcodes and their payloads
+  </Card>
+  <Card title="Events" icon="bell" href="/gateway/events">
+    Complete list of dispatch events you can receive
+  </Card>
+  <Card title="Close Codes" icon="xmark" href="/gateway/close-codes">
+    Understand disconnection reasons and how to handle them
+  </Card>
+</CardGroup>

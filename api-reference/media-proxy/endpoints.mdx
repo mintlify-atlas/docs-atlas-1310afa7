@@ -1,0 +1,497 @@
+---
+title: 'Media Proxy Endpoints'
+description: 'Media transformation and delivery endpoints'
+icon: 'webhook'
+---
+
+## Public Media Endpoints
+
+These endpoints are publicly accessible and serve transformed media from S3 storage.
+
+### Avatar Images
+
+Retrieve and transform user avatar images.
+
+```
+GET /avatars/:id/:filename
+```
+
+<ParamField path="id" type="string" required>
+  User ID
+</ParamField>
+
+<ParamField path="filename" type="string" required>
+  Avatar filename (e.g., `avatar.png`)
+</ParamField>
+
+<ParamField query="size" type="number">
+  Desired size in pixels (square output). Supported: 16, 32, 64, 128, 256, 512, 1024, 2048
+</ParamField>
+
+<ParamField query="format" type="string">
+  Output format: `jpeg`, `png`, `webp`, `avif`. Defaults to original format.
+</ParamField>
+
+<ParamField query="quality" type="number">
+  JPEG/WebP quality (1-100). Default: 80
+</ParamField>
+
+#### Example
+
+```bash
+GET /avatars/123456789/avatar.png?size=256&format=webp
+```
+
+Returns a 256x256 WebP avatar image.
+
+### Guild Icons
+
+Retrieve and transform guild (server) icon images.
+
+```
+GET /icons/:id/:filename
+```
+
+<ParamField path="id" type="string" required>
+  Guild ID
+</ParamField>
+
+<ParamField path="filename" type="string" required>
+  Icon filename
+</ParamField>
+
+Supports the same query parameters as avatars.
+
+### Guild Banners
+
+Retrieve and transform guild banner images.
+
+```
+GET /banners/:id/:filename
+```
+
+<ParamField path="id" type="string" required>
+  Guild ID
+</ParamField>
+
+<ParamField path="filename" type="string" required>
+  Banner filename
+</ParamField>
+
+<ParamField query="width" type="number">
+  Desired width in pixels
+</ParamField>
+
+<ParamField query="height" type="number">
+  Desired height in pixels
+</ParamField>
+
+### Guild Splashes
+
+Retrieve guild splash images (invite backgrounds).
+
+```
+GET /splashes/:id/:filename
+GET /embed-splashes/:id/:filename
+```
+
+### Custom Emojis
+
+Retrieve custom emoji images.
+
+```
+GET /emojis/:id
+```
+
+<ParamField path="id" type="string" required>
+  Emoji ID with extension (e.g., `123456789.png`)
+</ParamField>
+
+<ParamField query="size" type="number">
+  Desired size in pixels
+</ParamField>
+
+### Stickers
+
+Retrieve sticker images and animations.
+
+```
+GET /stickers/:id
+```
+
+<ParamField path="id" type="string" required>
+  Sticker ID with extension (e.g., `123456789.png`)
+</ParamField>
+
+Stickers may be static (PNG) or animated (Lottie JSON).
+
+### Guild Member Avatars
+
+Retrieve guild-specific member avatars.
+
+```
+GET /guilds/:guild_id/users/:user_id/avatars/:filename
+```
+
+<ParamField path="guild_id" type="string" required>
+  Guild ID
+</ParamField>
+
+<ParamField path="user_id" type="string" required>
+  User ID
+</ParamField>
+
+<ParamField path="filename" type="string" required>
+  Avatar filename
+</ParamField>
+
+### Guild Member Banners
+
+Retrieve guild-specific member banners.
+
+```
+GET /guilds/:guild_id/users/:user_id/banners/:filename
+```
+
+### Attachments
+
+Retrieve message attachments with optional transformations.
+
+```
+GET /attachments/:channel_id/:attachment_id/:filename
+```
+
+<ParamField path="channel_id" type="string" required>
+  Channel ID
+</ParamField>
+
+<ParamField path="attachment_id" type="string" required>
+  Attachment ID
+</ParamField>
+
+<ParamField path="filename" type="string" required>
+  Original filename
+</ParamField>
+
+<ParamField query="size" type="number">
+  For images: resize to this size
+</ParamField>
+
+<ParamField query="download" type="boolean">
+  Force download with `Content-Disposition: attachment`
+</ParamField>
+
+#### Example
+
+```bash
+GET /attachments/987654321/123456789/screenshot.png?size=512
+```
+
+### Themes
+
+Retrieve custom theme CSS files.
+
+```
+GET /themes/:id.css
+```
+
+<ParamField path="id" type="string" required>
+  Theme ID
+</ParamField>
+
+Returns CSS content with `Content-Type: text/css`.
+
+### External Media Proxy
+
+Proxy and cache external images with optional transformations.
+
+```
+GET /external/{signature}/{encoded_url}
+```
+
+<ParamField path="signature" type="string" required>
+  HMAC-SHA256 signature of the URL (hex encoded)
+</ParamField>
+
+<ParamField path="encoded_url" type="string" required>
+  Base64-encoded external URL
+</ParamField>
+
+<ParamField query="size" type="number">
+  Resize to this size (for images)
+</ParamField>
+
+<ParamField query="format" type="string">
+  Convert to this format: `jpeg`, `png`, `webp`, `avif`
+</ParamField>
+
+<Warning>
+  External media URLs must be signed using the media proxy's `secretKey` to prevent abuse.
+</Warning>
+
+#### Signature Generation
+
+```javascript
+import crypto from 'crypto';
+
+function signExternalUrl(url, secretKey) {
+  const encoded = Buffer.from(url).toString('base64url');
+  const signature = crypto
+    .createHmac('sha256', secretKey)
+    .update(encoded)
+    .digest('hex');
+  return `${signature}/${encoded}`;
+}
+
+// Usage
+const path = signExternalUrl('https://example.com/image.jpg', secretKey);
+const proxyUrl = `https://media.fluxer.app/external/${path}?size=512`;
+```
+
+## Internal Endpoints
+
+These endpoints require authentication via the `X-Internal-Secret` header and are used for server-side media processing.
+
+### Metadata Extraction
+
+Extract metadata from uploaded media files.
+
+```
+POST /_metadata
+X-Internal-Secret: your_secret_key
+Content-Type: application/json
+```
+
+<ParamField body="url" type="string" required>
+  Media URL to process (S3 URL or external URL)
+</ParamField>
+
+<ParamField body="type" type="string">
+  Media type hint: `image`, `video`, `audio`
+</ParamField>
+
+#### Request Example
+
+```json
+{
+  "url": "https://example.com/video.mp4",
+  "type": "video"
+}
+```
+
+#### Response Example
+
+```json
+{
+  "width": 1920,
+  "height": 1080,
+  "format": "mp4",
+  "duration": 60.5,
+  "size": 15728640,
+  "mime_type": "video/mp4",
+  "has_audio": true,
+  "codec": "h264",
+  "nsfw_score": 0.05,
+  "nsfw_detected": false
+}
+```
+
+### Thumbnail Generation
+
+Generate video thumbnails.
+
+```
+POST /_thumbnail
+X-Internal-Secret: your_secret_key
+Content-Type: application/json
+```
+
+<ParamField body="video_url" type="string" required>
+  Video URL (must be in S3 uploads bucket)
+</ParamField>
+
+<ParamField body="timestamp" type="number">
+  Timestamp in seconds for thumbnail extraction. Default: 0
+</ParamField>
+
+<ParamField body="width" type="number">
+  Thumbnail width. Default: 320
+</ParamField>
+
+<ParamField body="height" type="number">
+  Thumbnail height. Default: 180
+</ParamField>
+
+#### Request Example
+
+```json
+{
+  "video_url": "s3://uploads/channel_123/video.mp4",
+  "timestamp": 5.0,
+  "width": 640,
+  "height": 360
+}
+```
+
+#### Response
+
+Returns the thumbnail image directly with `Content-Type: image/jpeg`.
+
+### Frame Extraction
+
+Extract multiple frames from a video for preview/timeline generation.
+
+```
+POST /_frames
+X-Internal-Secret: your_secret_key
+Content-Type: application/json
+```
+
+<ParamField body="video_url" type="string" required>
+  Video URL (must be in S3 uploads bucket)
+</ParamField>
+
+<ParamField body="count" type="number" required>
+  Number of frames to extract
+</ParamField>
+
+<ParamField body="width" type="number">
+  Frame width. Default: 160
+</ParamField>
+
+<ParamField body="height" type="number">
+  Frame height. Default: 90
+</ParamField>
+
+#### Request Example
+
+```json
+{
+  "video_url": "s3://uploads/channel_123/video.mp4",
+  "count": 10,
+  "width": 160,
+  "height": 90
+}
+```
+
+#### Response Example
+
+```json
+{
+  "frames": [
+    {
+      "timestamp": 0.0,
+      "data": "base64_encoded_jpeg_data"
+    },
+    {
+      "timestamp": 6.0,
+      "data": "base64_encoded_jpeg_data"
+    }
+    // ... more frames
+  ]
+}
+```
+
+## Health and Status
+
+### Health Check
+
+Check if the media proxy is healthy and accepting requests.
+
+```
+GET /_health
+```
+
+Returns:
+```
+OK
+```
+
+Status: `200 OK`
+
+### Telemetry
+
+Get service telemetry information.
+
+```
+GET /internal/telemetry
+```
+
+Returns:
+```json
+{
+  "telemetry_enabled": true,
+  "service": "fluxer_media_proxy",
+  "timestamp": "2026-03-04T12:00:00Z"
+}
+```
+
+## Image Transformation Parameters
+
+Most image endpoints support these transformation parameters:
+
+### Size Parameters
+
+<ParamField query="size" type="number">
+  Square size (width = height). Common values: 16, 32, 64, 128, 256, 512, 1024, 2048
+</ParamField>
+
+<ParamField query="width" type="number">
+  Width in pixels (use with height for aspect ratio control)
+</ParamField>
+
+<ParamField query="height" type="number">
+  Height in pixels
+</ParamField>
+
+### Format Parameters
+
+<ParamField query="format" type="string">
+  Output format: `jpeg`, `png`, `webp`, `avif`
+</ParamField>
+
+<ParamField query="quality" type="number">
+  Quality for lossy formats (1-100). Default: 80 for JPEG, 85 for WebP
+</ParamField>
+
+### Advanced Parameters
+
+<ParamField query="fit" type="string">
+  How to fit the image: `cover`, `contain`, `fill`, `inside`, `outside`. Default: `cover`
+</ParamField>
+
+<ParamField query="position" type="string">
+  Position when cropping: `center`, `top`, `bottom`, `left`, `right`, `entropy`, `attention`
+</ParamField>
+
+## Response Headers
+
+All media responses include appropriate headers:
+
+```
+Content-Type: image/png
+Cache-Control: public, max-age=31536000, immutable
+ETag: "abc123..."
+Content-Length: 15234
+Last-Modified: Wed, 04 Mar 2026 12:00:00 GMT
+```
+
+## Error Responses
+
+Error responses are plain text for performance:
+
+- `400 Bad Request` - Invalid parameters
+- `403 Forbidden` - IP not allowed (Cloudflare protection)
+- `404 Not Found` - Media not found
+- `500 Internal Server Error` - Processing error
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Media Proxy Overview" icon="book" href="/api-reference/media-proxy/overview">
+    Learn about media proxy architecture
+  </Card>
+  <Card title="API Introduction" icon="rocket" href="/api-reference/introduction">
+    Return to API documentation
+  </Card>
+</CardGroup>

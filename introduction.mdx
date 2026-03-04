@@ -1,0 +1,194 @@
+---
+title: "Introduction to Fluxer"
+description: "Learn about Fluxer, a free and open-source messaging platform with real-time chat, voice, video, and self-hosting capabilities"
+---
+
+## What is Fluxer?
+
+Fluxer is a **free and open-source instant messaging and VoIP platform** designed for friends, groups, and communities. Built with modern technologies and self-hosting in mind, Fluxer gives you complete control over your communications infrastructure.
+
+<CardGroup cols={2}>
+  <Card title="Real-Time Messaging" icon="comment">
+    Send messages with typing indicators, reactions, threaded replies, and rich embeds
+  </Card>
+  <Card title="Voice & Video" icon="video">
+    High-quality calls powered by LiveKit with screen sharing support
+  </Card>
+  <Card title="Communities & Channels" icon="users">
+    Organize conversations with text and voice channels, categories, and permissions
+  </Card>
+  <Card title="Self-Hostable" icon="server">
+    Deploy your own instance with full control and no vendor lock-in
+  </Card>
+</CardGroup>
+
+## Who is Fluxer For?
+
+Fluxer is designed for multiple audiences:
+
+<Tabs>
+  <Tab title="Developers">
+    Build bots and integrations using the comprehensive REST API and WebSocket Gateway. Fluxer provides:
+    
+    - **Bot accounts** with OAuth2 applications
+    - **WebSocket Gateway** for real-time events
+    - **REST API** for all platform operations
+    - **Webhooks** for receiving events via HTTP
+    - **OAuth2 provider** for "Sign in with Fluxer"
+    
+    Perfect for creating chatbots, moderation tools, analytics dashboards, and custom integrations.
+  </Tab>
+  
+  <Tab title="Communities">
+    Create spaces for your community with organized channels, voice rooms, and custom expressions:
+    
+    - Text and voice channels organized in categories
+    - Granular permission system for roles and members
+    - Custom emojis and stickers
+    - Invite system with expiration and usage limits
+    - Moderation tools and audit logs
+  </Tab>
+  
+  <Tab title="Self-Hosters">
+    Deploy and manage your own Fluxer instance:
+    
+    - Full source code access (AGPLv3 license)
+    - SQLite for single-server deployments
+    - Cassandra for distributed scaling
+    - Docker-based deployment
+    - Complete data ownership
+    
+    See the [Self-Hosting Guide](/self-hosting/overview) to get started.
+  </Tab>
+</Tabs>
+
+## Key Features
+
+### Real-Time Communication
+
+Fluxer's WebSocket Gateway provides sub-second message delivery with:
+
+- Typing indicators and presence updates
+- Message reactions and threaded conversations
+- Read receipts and delivery confirmation
+- Live voice and video channels
+
+### Rich Media Support
+
+- **Link previews** with automatic metadata extraction
+- **Image and video attachments** with proxy and CDN support
+- **GIF search** powered by KLIPY integration
+- **File uploads** with virus scanning (ClamAV)
+
+### Developer Platform
+
+Build on Fluxer with comprehensive APIs:
+
+```typescript
+// Example: Send a message via REST API
+const response = await fetch('https://api.fluxer.app/api/v1/channels/123/messages', {
+  method: 'POST',
+  headers: {
+    'Authorization': 'Bot YOUR_BOT_TOKEN',
+    'Content-Type': 'application/json'
+  },
+  body: JSON.stringify({
+    content: 'Hello from my bot!'
+  })
+});
+```
+
+<Info>
+  All API requests require authentication. See [Authentication](/authentication) to learn about bot tokens, OAuth2, and user tokens.
+</Info>
+
+### Privacy & Security
+
+- **Multi-factor authentication** (TOTP, SMS, WebAuthn)
+- **Rate limiting** to prevent abuse
+- **CAPTCHA protection** on registration and login
+- **Audit logs** for administrative actions
+- **IP authorization** for suspicious login attempts
+
+## Architecture Overview
+
+Fluxer is built as a microservices platform:
+
+<Steps>
+  <Step title="API Server">
+    Node.js + Hono web framework handling REST API requests
+  </Step>
+  
+  <Step title="Gateway">
+    Erlang/OTP WebSocket server for real-time message routing and presence
+  </Step>
+  
+  <Step title="Database">
+    SQLite for single-server deployments or Cassandra for distributed scaling
+  </Step>
+  
+  <Step title="Media Proxy">
+    Secure image/video proxy with caching and transformation
+  </Step>
+  
+  <Step title="LiveKit">
+    WebRTC SFU for voice and video calls
+  </Step>
+</Steps>
+
+### Tech Stack Highlights
+
+- **Backend**: TypeScript, Node.js, Hono, Erlang/OTP
+- **Frontend**: React, Electron (desktop), Rust/WASM for performance-critical code
+- **Storage**: SQLite (default) or Cassandra (distributed)
+- **Search**: Meilisearch for full-text search
+- **Cache**: Valkey (Redis-compatible)
+- **Voice/Video**: LiveKit WebRTC SFU
+
+## Getting Started Paths
+
+Choose your journey:
+
+<CardGroup cols={2}>
+  <Card title="Build a Bot" icon="robot" href="/quickstart">
+    Create your first bot in 5 minutes and make API calls
+  </Card>
+  <Card title="Self-Host Fluxer" icon="server" href="/self-hosting/quickstart">
+    Deploy your own instance with Docker Compose
+  </Card>
+  <Card title="Explore the API" icon="code" href="/api-reference/introduction">
+    Browse all REST API endpoints and resources
+  </Card>
+  <Card title="Connect to Gateway" icon="satellite-dish" href="/gateway/overview">
+    Receive real-time events via WebSocket
+  </Card>
+</CardGroup>
+
+## Open Source & Licensing
+
+Fluxer is licensed under the **GNU Affero General Public License v3 (AGPLv3)**:
+
+- Free to use, modify, and distribute
+- Network use requires sharing modifications
+- Self-hosting unlocks all features at no cost
+- Commercial licensing available for closed-source deployments
+
+<Note>
+  View the full source code on [GitHub](https://github.com/fluxerapp/fluxer) and contribute to the project.
+</Note>
+
+## Community & Support
+
+- **Documentation**: [docs.fluxer.app](https://docs.fluxer.app)
+- **Source Code**: [github.com/fluxerapp/fluxer](https://github.com/fluxerapp/fluxer)
+- **Email Support**: developers@fluxer.app
+- **Donate**: [fluxer.app/donate](https://fluxer.app/donate)
+
+## What's Next?
+
+Ready to start building on Fluxer?
+
+1. **[Quickstart Guide](/quickstart)** - Create a bot and make your first API call
+2. **[Authentication](/authentication)** - Learn about bot tokens, OAuth2, and user sessions
+3. **[API Reference](/api-reference/introduction)** - Explore all available endpoints
+4. **[Self-Hosting](/self-hosting/overview)** - Deploy your own instance

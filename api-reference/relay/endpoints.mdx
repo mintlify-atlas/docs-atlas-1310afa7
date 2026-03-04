@@ -1,0 +1,475 @@
+---
+title: 'Relay Directory Endpoints'
+description: 'Relay server discovery and management endpoints'
+icon: 'webhook'
+---
+
+## Public Endpoints
+
+These endpoints are publicly accessible for relay discovery.
+
+### List Relays
+
+Retrieve a list of healthy relay servers, optionally sorted by geographic proximity.
+
+```
+GET /v1/relays
+```
+
+<ParamField query="lat" type="string">
+  Client latitude for geographic sorting (e.g., `40.7128`)
+</ParamField>
+
+<ParamField query="lon" type="string">
+  Client longitude for geographic sorting (e.g., `-74.0060`)
+</ParamField>
+
+<ParamField query="limit" type="string">
+  Maximum number of relays to return. Default: 10
+</ParamField>
+
+#### Request Example
+
+```bash
+GET /v1/relays?lat=40.7128&lon=-74.0060&limit=3
+```
+
+#### Response Example
+
+```json
+{
+  "relays": [
+    {
+      "id": "relay-us-east-1",
+      "name": "US East 1",
+      "url": "wss://relay-us-east-1.fluxer.app",
+      "region": "us-east",
+      "latitude": 40.7128,
+      "longitude": -74.0060,
+      "capacity": 10000,
+      "current_connections": 3542,
+      "healthy": true,
+      "public_key": "base64_encoded_public_key",
+      "registered_at": "2026-01-01T00:00:00Z",
+      "last_seen_at": "2026-03-04T12:00:00Z"
+    },
+    {
+      "id": "relay-us-east-2",
+      "name": "US East 2",
+      "url": "wss://relay-us-east-2.fluxer.app",
+      "region": "us-east",
+      "latitude": 39.9526,
+      "longitude": -75.1652,
+      "capacity": 10000,
+      "current_connections": 2891,
+      "healthy": true,
+      "public_key": "base64_encoded_public_key",
+      "registered_at": "2026-01-01T00:00:00Z",
+      "last_seen_at": "2026-03-04T12:00:00Z"
+    },
+    {
+      "id": "relay-us-west-1",
+      "name": "US West 1",
+      "url": "wss://relay-us-west-1.fluxer.app",
+      "region": "us-west",
+      "latitude": 37.7749,
+      "longitude": -122.4194,
+      "capacity": 10000,
+      "current_connections": 4123,
+      "healthy": true,
+      "public_key": "base64_encoded_public_key",
+      "registered_at": "2026-01-01T00:00:00Z",
+      "last_seen_at": "2026-03-04T12:00:00Z"
+    }
+  ],
+  "count": 3
+}
+```
+
+<ResponseField name="relays" type="array">
+  Array of relay server objects
+</ResponseField>
+
+<ResponseField name="count" type="number">
+  Number of relays returned
+</ResponseField>
+
+<Info>
+  When `lat` and `lon` are provided, relays are sorted by distance from the client location. Only healthy relays are returned.
+</Info>
+
+### Get Relay Status
+
+Retrieve the current status of a specific relay server.
+
+```
+GET /v1/relays/:id/status
+```
+
+<ParamField path="id" type="string" required>
+  Relay server ID
+</ParamField>
+
+#### Request Example
+
+```bash
+GET /v1/relays/relay-us-east-1/status
+```
+
+#### Response Example
+
+```json
+{
+  "id": "relay-us-east-1",
+  "name": "US East 1",
+  "url": "wss://relay-us-east-1.fluxer.app",
+  "region": "us-east",
+  "healthy": true,
+  "current_connections": 3542,
+  "capacity": 10000,
+  "last_seen_at": "2026-03-04T12:00:00Z"
+}
+```
+
+<ResponseField name="id" type="string">
+  Relay server identifier
+</ResponseField>
+
+<ResponseField name="name" type="string">
+  Human-readable relay name
+</ResponseField>
+
+<ResponseField name="url" type="string">
+  WebSocket URL for connecting to the relay
+</ResponseField>
+
+<ResponseField name="region" type="string">
+  Geographic region code (e.g., `us-east`, `eu-west`)
+</ResponseField>
+
+<ResponseField name="healthy" type="boolean">
+  Whether the relay is currently healthy and accepting connections
+</ResponseField>
+
+<ResponseField name="current_connections" type="number">
+  Current number of active connections
+</ResponseField>
+
+<ResponseField name="capacity" type="number">
+  Maximum number of concurrent connections
+</ResponseField>
+
+<ResponseField name="last_seen_at" type="string">
+  ISO 8601 timestamp of last heartbeat or health check
+</ResponseField>
+
+#### Error Response
+
+```json
+{
+  "error": "Relay not found",
+  "code": "RELAY_NOT_FOUND"
+}
+```
+
+Status: `404 Not Found`
+
+## Management Endpoints
+
+These endpoints are used by relay servers to register and maintain their presence in the directory.
+
+<Warning>
+  In production, these endpoints should be restricted to internal network access only.
+</Warning>
+
+### Register Relay
+
+Register a new relay server in the directory.
+
+```
+POST /v1/relays/register
+```
+
+<ParamField body="name" type="string" required>
+  Human-readable relay name
+</ParamField>
+
+<ParamField body="url" type="string" required>
+  WebSocket URL (must start with `wss://`)
+</ParamField>
+
+<ParamField body="latitude" type="number" required>
+  Geographic latitude (-90 to 90)
+</ParamField>
+
+<ParamField body="longitude" type="number" required>
+  Geographic longitude (-180 to 180)
+</ParamField>
+
+<ParamField body="region" type="string">
+  Region code (e.g., `us-east`, `eu-west`). Default: `unknown`
+</ParamField>
+
+<ParamField body="capacity" type="number">
+  Maximum concurrent connections. Default: 1000
+</ParamField>
+
+<ParamField body="public_key" type="string">
+  Base64-encoded public key for E2EE
+</ParamField>
+
+#### Request Example
+
+```bash
+POST /v1/relays/register
+Content-Type: application/json
+
+{
+  "name": "US East 3",
+  "url": "wss://relay-us-east-3.fluxer.app",
+  "latitude": 40.7128,
+  "longitude": -74.0060,
+  "region": "us-east",
+  "capacity": 10000,
+  "public_key": "base64_encoded_public_key"
+}
+```
+
+#### Response Example
+
+```json
+{
+  "id": "relay-us-east-3-abc123",
+  "name": "US East 3",
+  "url": "wss://relay-us-east-3.fluxer.app",
+  "latitude": 40.7128,
+  "longitude": -74.0060,
+  "region": "us-east",
+  "capacity": 10000,
+  "current_connections": 0,
+  "public_key": "base64_encoded_public_key",
+  "registered_at": "2026-03-04T12:00:00Z",
+  "last_seen_at": "2026-03-04T12:00:00Z",
+  "healthy": true,
+  "failed_checks": 0
+}
+```
+
+Status: `201 Created`
+
+<Note>
+  The relay ID is auto-generated by the directory. Save this ID for subsequent heartbeat and delete operations.
+</Note>
+
+### Send Heartbeat
+
+Update the relay's `last_seen_at` timestamp to indicate it's still active.
+
+```
+POST /v1/relays/:id/heartbeat
+```
+
+<ParamField path="id" type="string" required>
+  Relay server ID (from registration response)
+</ParamField>
+
+#### Request Example
+
+```bash
+POST /v1/relays/relay-us-east-1/heartbeat
+```
+
+#### Response Example
+
+```json
+{
+  "status": "ok"
+}
+```
+
+Status: `200 OK`
+
+<Info>
+  Relay servers should send heartbeats every 15-30 seconds to maintain their active status.
+</Info>
+
+#### Error Response
+
+```json
+{
+  "error": "Relay not found",
+  "code": "RELAY_NOT_FOUND"
+}
+```
+
+Status: `404 Not Found`
+
+### Delete Relay
+
+Remove a relay server from the directory.
+
+```
+DELETE /v1/relays/:id
+```
+
+<ParamField path="id" type="string" required>
+  Relay server ID
+</ParamField>
+
+#### Request Example
+
+```bash
+DELETE /v1/relays/relay-us-east-3-abc123
+```
+
+#### Response Example
+
+```json
+{
+  "status": "deleted"
+}
+```
+
+Status: `200 OK`
+
+<Note>
+  Relays are also automatically removed after 10 consecutive failed health checks.
+</Note>
+
+## Health Check
+
+Check if the relay directory service is healthy.
+
+```
+GET /_health
+```
+
+#### Response Example
+
+```json
+{
+  "status": "ok",
+  "timestamp": "2026-03-04T12:00:00Z"
+}
+```
+
+Status: `200 OK`
+
+## Error Codes
+
+The relay directory uses the following error codes:
+
+<ResponseField name="RELAY_NOT_FOUND" type="404">
+  The specified relay ID does not exist in the directory
+</ResponseField>
+
+<ResponseField name="INVALID_REQUEST" type="400">
+  Request validation failed (missing required fields, invalid format)
+</ResponseField>
+
+<ResponseField name="INTERNAL_ERROR" type="500">
+  An unexpected server error occurred
+</ResponseField>
+
+## Client Integration Example
+
+Here's how a client might discover and connect to a relay:
+
+```javascript
+// 1. Get client's location (from browser geolocation API)
+const position = await new Promise((resolve) => {
+  navigator.geolocation.getCurrentPosition(resolve);
+});
+
+const lat = position.coords.latitude;
+const lon = position.coords.longitude;
+
+// 2. Query relay directory for closest relays
+const response = await fetch(
+  `https://relay-directory.fluxer.app/v1/relays?lat=${lat}&lon=${lon}&limit=3`
+);
+const data = await response.json();
+
+// 3. Try connecting to relays in order
+for (const relay of data.relays) {
+  try {
+    const ws = new WebSocket(relay.url);
+    await waitForConnection(ws);
+    console.log(`Connected to ${relay.name} in ${relay.region}`);
+    break;
+  } catch (err) {
+    console.warn(`Failed to connect to ${relay.name}, trying next...`);
+  }
+}
+```
+
+## Relay Server Integration Example
+
+Here's how a relay server might register and maintain presence:
+
+```javascript
+const DIRECTORY_URL = 'https://relay-directory.fluxer.app';
+const HEARTBEAT_INTERVAL = 30000; // 30 seconds
+
+// 1. Register with directory on startup
+const registerResponse = await fetch(`${DIRECTORY_URL}/v1/relays/register`, {
+  method: 'POST',
+  headers: {'Content-Type': 'application/json'},
+  body: JSON.stringify({
+    name: 'My Relay Server',
+    url: 'wss://my-relay.example.com',
+    latitude: 40.7128,
+    longitude: -74.0060,
+    region: 'us-east',
+    capacity: 5000,
+    public_key: myPublicKey,
+  }),
+});
+
+const relay = await registerResponse.json();
+const relayId = relay.id;
+
+console.log(`Registered as ${relayId}`);
+
+// 2. Send heartbeats to maintain presence
+setInterval(async () => {
+  try {
+    await fetch(`${DIRECTORY_URL}/v1/relays/${relayId}/heartbeat`, {
+      method: 'POST',
+    });
+    console.log('Heartbeat sent');
+  } catch (err) {
+    console.error('Heartbeat failed:', err);
+  }
+}, HEARTBEAT_INTERVAL);
+
+// 3. Implement health check endpoint
+app.get('/_health', (req, res) => {
+  res.status(200).send('OK');
+});
+
+// 4. Deregister on shutdown
+process.on('SIGTERM', async () => {
+  await fetch(`${DIRECTORY_URL}/v1/relays/${relayId}`, {
+    method: 'DELETE',
+  });
+  process.exit(0);
+});
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Relay Overview" icon="book" href="/api-reference/relay/overview">
+    Learn about relay directory architecture
+  </Card>
+  <Card title="API Reference" icon="rocket" href="/api-reference/introduction">
+    Return to API documentation
+  </Card>
+  <Card title="Deploy a Relay" icon="server">
+    Deploy your own relay server
+  </Card>
+  <Card title="Voice Integration" icon="phone">
+    Integrate voice into your application
+  </Card>
+</CardGroup>

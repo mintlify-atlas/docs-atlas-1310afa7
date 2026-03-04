@@ -1,0 +1,289 @@
+---
+title: Infrastructure Overview
+description: Fluxer's DevOps infrastructure and operational tooling
+---
+
+## Architecture
+
+Fluxer's infrastructure is built on a modern, containerized stack designed for scalability, reliability, and operational excellence.
+
+### Core Infrastructure Components
+
+<CardGroup cols={2}>
+  <Card title="Database" icon="database">
+    **Cassandra 5.0** - Primary data store for messages, users, guilds, and relationships with automatic snapshots and encrypted backups
+  </Card>
+  <Card title="Caching & State" icon="bolt">
+    **Valkey 8.0** - Redis-compatible in-memory store for sessions, rate limiting, and real-time state management
+  </Card>
+  <Card title="Message Queue" icon="stream">
+    **NATS JetStream** - High-performance messaging for event distribution and service communication
+  </Card>
+  <Card title="Monitoring" icon="chart-line">
+    **SigNoz** - OpenTelemetry-native observability platform for traces, metrics, and logs
+  </Card>
+</CardGroup>
+
+## Infrastructure Services
+
+### Data Layer
+
+| Service | Technology | Purpose |
+|---------|-----------|----------|
+| **cassandra** | Cassandra 5.0 | Primary database for persistent data |
+| **cassandra-backup** | Custom backup service | Automated encrypted backups to B2 object storage |
+| **valkey** | Valkey 8.0 Alpine | In-memory cache and session store |
+| **nats_jetstream** | NATS 2 Alpine | Message queue with persistence |
+| **nats_core** | NATS 2 Alpine | Core messaging for real-time events |
+
+### Observability Stack
+
+| Service | Technology | Purpose |
+|---------|-----------|----------|
+| **signoz** | SigNoz v0.108.0 | APM and observability platform |
+| **otel-collector** | SigNoz OTel Collector | OpenTelemetry data collection |
+| **clickhouse** | ClickHouse 25.5.6 | Time-series metrics storage |
+| **zookeeper** | Zookeeper 3.7.1 | Coordination for ClickHouse |
+
+### Media & Proxies
+
+| Service | Technology | Purpose |
+|---------|-----------|----------|
+| **LiveKit** | LiveKit v1.9.11 | WebRTC SFU for voice/video |
+| **Caddy** | Caddy v2.10.2 | Reverse proxy with auto TLS |
+| **coturn** | coturn | TURN/STUN for NAT traversal |
+| **nginx** | nginx | Static asset serving |
+
+### Supporting Services
+
+<AccordionGroup>
+  <Accordion title="ClamAV - Malware Scanning">
+    Antivirus engine for scanning uploaded files and attachments in real-time.
+    
+    - On-access scanning for media uploads
+    - Daily signature updates
+    - Quarantine and notification system
+  </Accordion>
+  
+  <Accordion title="Weblate - Localization">
+    Collaborative translation platform for community-driven internationalization.
+    
+    - Web-based translation interface
+    - Git integration for version control
+    - Translation memory and terminology
+  </Accordion>
+  
+  <Accordion title="Ghost Blog - Marketing">
+    Headless CMS for official blog and documentation.
+    
+    - SEO-optimized content delivery
+    - Custom themes and layouts
+    - Newsletter integration
+  </Accordion>
+  
+  <Accordion title="Turborepo Cache - Build Optimization">
+    Remote caching server for Turborepo monorepo builds.
+    
+    - Shared build cache across CI/CD
+    - Significant build time reduction
+    - S3-compatible storage backend
+  </Accordion>
+</AccordionGroup>
+
+## Deployment Model
+
+### Docker Swarm
+
+Fluxer uses Docker Swarm for container orchestration, providing:
+
+- **Service replication** - Horizontal scaling with replica sets
+- **Rolling updates** - Zero-downtime deployments
+- **Health checks** - Automatic container restart on failure
+- **Overlay networking** - Secure inter-service communication
+- **Secret management** - Encrypted configuration and credentials
+
+<CodeGroup>
+```bash Deploy Stack
+# Initialize swarm (if not already)
+docker swarm init
+
+# Create shared network
+docker network create -d overlay fluxer-shared
+
+# Deploy a service stack
+cd fluxer_devops/cassandra
+docker stack deploy -c compose.yaml fluxer-cassandra
+```
+
+```bash Scale Service
+# Scale to 5 replicas
+docker service scale fluxer-cassandra_cassandra=5
+
+# View service status
+docker service ps fluxer-cassandra_cassandra
+```
+
+```bash Update Service
+# Update with zero downtime
+docker service update \
+  --image cassandra:5.0.1 \
+  --update-parallelism 1 \
+  --update-delay 30s \
+  fluxer-cassandra_cassandra
+```
+</CodeGroup>
+
+## Resource Allocation
+
+### Production Specifications
+
+<Tabs>
+  <Tab title="Cassandra">
+    ```yaml
+    resources:
+      limits:
+        cpus: '6'
+        memory: 64G
+      reservations:
+        cpus: '4'
+        memory: 48G
+    ```
+    
+    - **Heap Size**: 32GB (MAX_HEAP_SIZE)
+    - **Storage**: Local SSD volumes for optimal I/O
+    - **Ulimits**: 100k nofile for connection handling
+  </Tab>
+  
+  <Tab title="Valkey">
+    ```yaml
+    resources:
+      limits:
+        cpus: '2'
+        memory: 4G
+      reservations:
+        cpus: '1'
+        memory: 2G
+    ```
+    
+    - **Persistence**: AOF + RDB snapshots
+    - **Replication**: Master-replica setup supported
+  </Tab>
+  
+  <Tab title="OTel Collector">
+    ```yaml
+    deploy:
+      replicas: 3
+    ```
+    
+    - **Batch Size**: 10k events per batch
+    - **Flush Interval**: 10s timeout
+    - **Ports**: 4317 (gRPC), 4318 (HTTP)
+  </Tab>
+</Tabs>
+
+## Network Configuration
+
+### Port Allocations
+
+| Port(s) | Service | Protocol | Purpose |
+|---------|---------|----------|----------|
+| 9042 | Cassandra | TCP | CQL native protocol |
+| 6379 | Valkey | TCP | Redis protocol |
+| 4222-4223 | NATS | TCP | NATS client connections |
+| 8222 | NATS | HTTP | NATS monitoring |
+| 7880-7881 | LiveKit | TCP | WebRTC signaling |
+| 50000-60000 | LiveKit | UDP | WebRTC media |
+| 3478 | coturn | UDP | TURN/STUN |
+| 4317-4318 | OTel | TCP | OpenTelemetry ingestion |
+| 8080 | SigNoz | HTTP | Observability UI |
+
+### Overlay Network
+
+All services communicate over the `fluxer-shared` overlay network:
+
+```bash
+docker network create \
+  --driver overlay \
+  --subnet 10.20.0.0/16 \
+  --attachable \
+  fluxer-shared
+```
+
+## Configuration Management
+
+Configuration is managed through:
+
+1. **Environment files** - `/etc/fluxer/*.env` for service-specific config
+2. **Docker configs** - Immutable configuration objects in Swarm
+3. **Docker secrets** - Encrypted credentials and API keys
+4. **Volume mounts** - Static configuration files
+
+<CodeGroup>
+```bash Create Secret
+echo -n "super-secret-password" | \
+  docker secret create cassandra_password -
+```
+
+```bash Create Config
+docker config create nginx_conf nginx.conf
+```
+
+```bash Use in Service
+services:
+  app:
+    secrets:
+      - cassandra_password
+    configs:
+      - source: nginx_conf
+        target: /etc/nginx/nginx.conf
+```
+</CodeGroup>
+
+## Health Monitoring
+
+All services include health checks for automatic recovery:
+
+<CodeGroup>
+```yaml Cassandra
+healthcheck:
+  test: ['CMD-SHELL', 'nodetool status']
+  interval: 30s
+  timeout: 10s
+  retries: 5
+  start_period: 120s
+```
+
+```yaml Valkey
+healthcheck:
+  test: ['CMD', 'valkey-cli', 'ping']
+  interval: 10s
+  timeout: 5s
+  retries: 5
+  start_period: 30s
+```
+
+```yaml NATS
+healthcheck:
+  test: ['CMD-SHELL', 'wget -q --spider http://localhost:8222/healthz']
+  interval: 10s
+  timeout: 5s
+  retries: 5
+```
+</CodeGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="livekitctl" icon="video" href="/devops/livekitctl">
+    Bootstrap LiveKit infrastructure for voice and video
+  </Card>
+  <Card title="Cassandra" icon="database" href="/devops/cassandra">
+    Configure and manage the Cassandra database cluster
+  </Card>
+  <Card title="Monitoring" icon="chart-mixed" href="/devops/monitoring">
+    Set up observability with SigNoz and OpenTelemetry
+  </Card>
+  <Card title="Backup & Restore" icon="clock-rotate-left" href="/devops/backup-and-restore">
+    Implement backup strategies and disaster recovery
+  </Card>
+</CardGroup>

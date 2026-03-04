@@ -1,0 +1,566 @@
+---
+title: Upgrading Fluxer
+description: How to upgrade your Fluxer instance to the latest version
+icon: arrow-up
+---
+
+This guide covers upgrading self-hosted Fluxer deployments, including database migrations, configuration changes, and rollback procedures.
+
+## Release Channels
+
+Fluxer provides multiple Docker image tags:
+
+| Tag | Description | Update Frequency | Stability |
+|-----|-------------|------------------|------------|
+| `stable` | Production releases | ~Monthly | High |
+| `latest` | Latest stable release | Same as `stable` | High |
+| `nightly` | Nightly builds from `main` | Daily | Medium |
+| `vX.Y.Z` | Specific version (e.g., `v1.2.3`) | Never (pinned) | High |
+| `edge` | Bleeding edge (development) | On commit | Low |
+
+<Info>
+For production, use **`stable`** or pin to a specific version (e.g., `v1.2.3`).
+</Info>
+
+## Versioning Scheme
+
+Fluxer follows [Semantic Versioning](https://semver.org/):
+
+```
+v1.2.3
+│ │ │
+│ │ └─ PATCH: Bug fixes, security patches (backward compatible)
+│ └─── MINOR: New features (backward compatible)
+└───── MAJOR: Breaking changes (may require migration)
+```
+
+- **PATCH** (1.2.3 → 1.2.4): Safe to upgrade without downtime
+- **MINOR** (1.2.3 → 1.3.0): May include new config options (defaults provided)
+- **MAJOR** (1.2.3 → 2.0.0): Breaking changes, read release notes carefully
+
+## Pre-Upgrade Checklist
+
+<Steps>
+  <Step title="Read Release Notes">
+    Check the [changelog](https://github.com/fluxerapp/fluxer/releases) for breaking changes:
+    
+    ```bash
+    # View releases
+    curl -s https://api.github.com/repos/fluxerapp/fluxer/releases/latest | jq
+    ```
+  </Step>
+  
+  <Step title="Backup Data">
+    **Critical:** Always backup before upgrading.
+    
+    ```bash
+    # Stop services
+    docker compose stop
+    
+    # Backup SQLite database
+    docker run --rm -v fluxer_fluxer_data:/data \
+      -v $(pwd)/backups:/backup alpine \
+      tar czf /backup/fluxer-data-$(date +%Y%m%d).tar.gz -C /data .
+    
+    # Backup Valkey (if persistence enabled)
+    docker run --rm -v fluxer_valkey_data:/data \
+      -v $(pwd)/backups:/backup alpine \
+      tar czf /backup/valkey-data-$(date +%Y%m%d).tar.gz -C /data .
+    
+    # Backup configuration
+    cp -r config backups/config-$(date +%Y%m%d)
+    ```
+    
+    For Cassandra, see [Cassandra Backup](/self-hosting/scaling#cassandra-backups).
+  </Step>
+  
+  <Step title="Check Disk Space">
+    Ensure sufficient space for new images and migrations:
+    
+    ```bash
+    df -h
+    docker system df
+    ```
+  </Step>
+  
+  <Step title="Review Configuration Schema">
+    New versions may add config options. Compare schemas:
+    
+    ```bash
+    # Download new schema
+    curl -O https://raw.githubusercontent.com/fluxerapp/fluxer/main/packages/config/src/ConfigSchema.json
+    
+    # Validate your config against new schema
+    npx ajv validate -s ConfigSchema.json -d config/config.json
+    ```
+  </Step>
+  
+  <Step title="Plan Downtime Window">
+    Schedule upgrades during low-traffic periods. Typical downtime:
+    
+    - **PATCH**: < 1 minute (container restart)
+    - **MINOR**: 1-5 minutes (may include DB migrations)
+    - **MAJOR**: 5-30 minutes (complex migrations)
+  </Step>
+</Steps>
+
+## Upgrade Procedures
+
+### Docker Compose (Monolith)
+
+Standard upgrade process for single-server deployments:
+
+```bash
+# 1. Pull latest image
+docker compose pull fluxer_server
+
+# 2. Stop current container
+docker compose stop fluxer_server
+
+# 3. Backup (see checklist above)
+# ...
+
+# 4. Start new version
+docker compose up -d fluxer_server
+
+# 5. Monitor logs
+docker compose logs -f fluxer_server
+
+# 6. Verify health
+curl http://localhost:8080/_health
+```
+
+<Accordion title="Automated upgrade script">
+  ```bash upgrade.sh
+  #!/bin/bash
+  set -e
+  
+  echo "==> Fluxer Upgrade Script"
+  
+  # Configuration
+  BACKUP_DIR="./backups/$(date +%Y%m%d-%H%M%S)"
+  COMPOSE_FILE="compose.yaml"
+  
+  # Create backup directory
+  mkdir -p "$BACKUP_DIR"
+  
+  # Step 1: Pull new image
+  echo "==> Pulling latest image..."
+  docker compose pull fluxer_server
+  
+  # Step 2: Stop services
+  echo "==> Stopping services..."
+  docker compose stop
+  
+  # Step 3: Backup data
+  echo "==> Backing up data..."
+  docker run --rm -v fluxer_fluxer_data:/data \
+    -v "$BACKUP_DIR:/backup" alpine \
+    tar czf /backup/fluxer_data.tar.gz -C /data .
+  
+  docker run --rm -v fluxer_valkey_data:/data \
+    -v "$BACKUP_DIR:/backup" alpine \
+    tar czf /backup/valkey_data.tar.gz -C /data .
+  
+  cp -r config "$BACKUP_DIR/config"
+  
+  echo "==> Backup saved to: $BACKUP_DIR"
+  
+  # Step 4: Start new version
+  echo "==> Starting new version..."
+  docker compose up -d
+  
+  # Step 5: Wait for health check
+  echo "==> Waiting for services to be healthy..."
+  sleep 10
+  
+  # Step 6: Verify
+  echo "==> Verifying health..."
+  if curl -sf http://localhost:8080/_health > /dev/null; then
+    echo "✓ Fluxer is healthy"
+  else
+    echo "✗ Health check failed!"
+    exit 1
+  fi
+  
+  # Step 7: Clean up old images
+  echo "==> Cleaning up old images..."
+  docker image prune -f
+  
+  echo "==> Upgrade complete!"
+  ```
+  
+  Make executable and run:
+  
+  ```bash
+  chmod +x upgrade.sh
+  ./upgrade.sh
+  ```
+</Accordion>
+
+### Kubernetes (Microservices)
+
+Rolling update with zero downtime:
+
+```bash
+# 1. Update image tag in deployment
+kubectl set image deployment/fluxer-api \
+  api=ghcr.io/fluxerapp/fluxer-api:v1.3.0
+
+# 2. Monitor rollout
+kubectl rollout status deployment/fluxer-api
+
+# 3. Verify pods are running
+kubectl get pods -l app=fluxer-api
+
+# 4. Check logs
+kubectl logs -l app=fluxer-api --tail=100
+```
+
+For automated rollback:
+
+```bash
+# If issues occur, rollback
+kubectl rollout undo deployment/fluxer-api
+```
+
+### Database Migrations
+
+Fluxer runs migrations automatically on startup. Monitor logs for migration status:
+
+```bash
+docker compose logs fluxer_server | grep -i migration
+```
+
+Example output:
+
+```
+[INFO] Running database migrations...
+[INFO] Applied migration: 001_add_thread_support.sql
+[INFO] Applied migration: 002_add_user_badges.sql
+[INFO] Migrations complete (2 applied, 0 skipped)
+```
+
+<Warning>
+**Manual intervention required** if you see:
+
+```
+[ERROR] Migration failed: 003_schema_change.sql
+[ERROR] Reason: duplicate column name
+```
+
+Check the [migration troubleshooting](#migration-troubleshooting) section.
+</Warning>
+
+## Configuration Updates
+
+New versions may introduce config options. Fluxer provides defaults, but you should review:
+
+### 1. Check for New Options
+
+```bash
+# Compare your config with the template
+diff config/config.json \
+  <(curl -s https://raw.githubusercontent.com/fluxerapp/fluxer/main/config/config.production.template.json)
+```
+
+### 2. Add New Options (if desired)
+
+Example: New `telemetry` section added in v1.3.0:
+
+```json
+{
+  "telemetry": {
+    "enabled": false,
+    "otlp_endpoint": ""
+  }
+}
+```
+
+Defaults are used if not specified, so adding is optional unless you want to enable the feature.
+
+### 3. Handle Deprecated Options
+
+Release notes will warn about deprecated config. Example:
+
+```
+v2.0.0:
+  BREAKING: Removed `services.queue.data_dir`
+  Use `services.queue.storage_backend` instead:
+  
+  Before:
+    "queue": { "data_dir": "./data/queue" }
+  
+  After:
+    "queue": { 
+      "storage_backend": "filesystem",
+      "filesystem": { "path": "./data/queue" }
+    }
+```
+
+Update your config before upgrading to avoid startup failures.
+
+## Rollback Procedures
+
+If an upgrade fails, rollback to the previous version:
+
+### Docker Compose Rollback
+
+```bash
+# 1. Stop current (broken) version
+docker compose stop fluxer_server
+
+# 2. Restore previous image
+docker tag ghcr.io/fluxerapp/fluxer-server:v1.2.3 \
+  ghcr.io/fluxerapp/fluxer-server:stable
+
+# Or pull specific version
+docker pull ghcr.io/fluxerapp/fluxer-server:v1.2.3
+docker tag ghcr.io/fluxerapp/fluxer-server:v1.2.3 \
+  ghcr.io/fluxerapp/fluxer-server:stable
+
+# 3. Restore data backup (if database was corrupted)
+BACKUP_FILE="backups/20260304-120000/fluxer_data.tar.gz"
+
+docker run --rm -v fluxer_fluxer_data:/data \
+  -v $(pwd):/backup alpine \
+  sh -c "rm -rf /data/* && tar xzf /backup/$BACKUP_FILE -C /data"
+
+# 4. Restart with old version
+docker compose up -d fluxer_server
+
+# 5. Verify
+curl http://localhost:8080/_health
+```
+
+### Kubernetes Rollback
+
+```bash
+# Automatic rollback to previous revision
+kubectl rollout undo deployment/fluxer-api
+
+# Or rollback to specific revision
+kubectl rollout history deployment/fluxer-api
+kubectl rollout undo deployment/fluxer-api --to-revision=5
+```
+
+## Migration Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Migration timeout">
+    **Symptom:** Migration hangs or times out
+    
+    **Cause:** Large database, slow disk I/O
+    
+    **Solution:**
+    
+    1. Increase timeout:
+       ```json
+       {
+         "database": {
+           "migration_timeout_ms": 300000  // 5 minutes
+         }
+       }
+       ```
+    
+    2. Run migration manually:
+       ```bash
+       docker exec fluxer_server node -e '
+         const db = require("./packages/database");
+         db.runMigrations({ timeout: 600000 });
+       '
+       ```
+  </Accordion>
+  
+  <Accordion title="Duplicate column/table error">
+    **Symptom:** `Error: column "xyz" already exists`
+    
+    **Cause:** Migration was partially applied or run twice
+    
+    **Solution:**
+    
+    1. Check migration status:
+       ```bash
+       docker exec fluxer_server sqlite3 /data/fluxer.db \
+         "SELECT * FROM migrations;"
+       ```
+    
+    2. Mark migration as complete (if it actually is):
+       ```bash
+       docker exec fluxer_server sqlite3 /data/fluxer.db \
+         "INSERT INTO migrations (version, applied_at) \
+          VALUES ('003_schema_change', datetime('now'));"
+       ```
+    
+    3. Or manually fix schema and rerun.
+  </Accordion>
+  
+  <Accordion title="Cassandra schema conflict">
+    **Symptom:** `InvalidRequest: Keyspace 'fluxer' already exists`
+    
+    **Cause:** Migration tried to recreate existing keyspace
+    
+    **Solution:**
+    
+    Cassandra migrations are idempotent. Check if schema is actually up-to-date:
+    
+    ```bash
+    docker exec cassandra cqlsh -e "DESCRIBE KEYSPACE fluxer;"
+    ```
+    
+    If schema matches the migration, mark as applied in migration tracker.
+  </Accordion>
+</AccordionGroup>
+
+## Version-Specific Upgrade Notes
+
+### Upgrading to v2.0.0 (Hypothetical)
+
+<Warning>
+This is a **major** version with breaking changes.
+</Warning>
+
+**Breaking Changes:**
+
+1. **Configuration Schema Overhaul**
+   - `services.queue.data_dir` removed, use `services.queue.storage_backend`
+   - `auth.session_secret` split into `auth.sudo_mode_secret` and `auth.connection_initiation_secret`
+
+2. **Database Schema Changes**
+   - New `threads` table for message threading
+   - `messages` table adds `thread_id` column (nullable for backward compat)
+
+3. **API Changes**
+   - `/api/v1/guilds/:id/channels` now requires `VIEW_CHANNEL` permission (previously no auth)
+   - Removed deprecated `/api/v1/users/me/settings` endpoint (use `/api/v1/users/@me/settings`)
+
+**Migration Steps:**
+
+```bash
+# 1. Update config (see above breaking changes)
+vim config/config.json
+
+# 2. Validate config against new schema
+npx ajv validate \
+  -s https://raw.githubusercontent.com/fluxerapp/fluxer/v2.0.0/packages/config/src/ConfigSchema.json \
+  -d config/config.json
+
+# 3. Backup (critical!)
+./backup.sh
+
+# 4. Pull v2.0.0
+docker compose pull fluxer_server:v2.0.0
+
+# 5. Upgrade
+docker compose up -d
+
+# 6. Monitor logs for migration completion
+docker compose logs -f fluxer_server | grep migration
+
+# 7. Test functionality
+# - Create a channel
+# - Send messages
+# - Create a thread
+# - Test voice channels
+```
+
+## Best Practices
+
+<CardGroup cols={2}>
+  <Card title="Pin Versions" icon="thumbtack">
+    Use specific version tags in production:
+    
+    ```yaml
+    fluxer_server:
+      image: ghcr.io/fluxerapp/fluxer-server:v1.2.3
+    ```
+    
+    Not:
+    
+    ```yaml
+    fluxer_server:
+      image: ghcr.io/fluxerapp/fluxer-server:stable
+    ```
+  </Card>
+  
+  <Card title="Test Upgrades" icon="flask">
+    Test upgrades in a staging environment:
+    
+    1. Clone production config
+    2. Restore database backup to staging
+    3. Run upgrade on staging
+    4. Validate functionality
+    5. If successful, upgrade production
+  </Card>
+  
+  <Card title="Subscribe to Releases" icon="bell">
+    Get notified of new releases:
+    
+    - Watch the [GitHub repo](https://github.com/fluxerapp/fluxer) (Releases only)
+    - Join the [Fluxer community](https://fluxer.app/community)
+    - Subscribe to the [blog](https://blog.fluxer.app)
+  </Card>
+  
+  <Card title="Scheduled Maintenance" icon="calendar">
+    Set a regular upgrade cadence:
+    
+    - **PATCH**: Weekly or as needed (security)
+    - **MINOR**: Monthly
+    - **MAJOR**: Quarterly (or when ready)
+    
+    Avoid falling too far behind to ease upgrades.
+  </Card>
+</CardGroup>
+
+## Upgrade Notifications
+
+Fluxer can notify admins of available updates:
+
+```json config.json
+{
+  "instance": {
+    "update_notifications": true,
+    "update_check_interval_hours": 24
+  },
+  "alerts": {
+    "webhook_url": "https://hooks.slack.com/services/YOUR/WEBHOOK/URL"
+  }
+}
+```
+
+Admins will see a banner in the admin panel when updates are available.
+
+## Getting Help
+
+If you encounter issues during an upgrade:
+
+1. **Check the changelog**: [github.com/fluxerapp/fluxer/releases](https://github.com/fluxerapp/fluxer/releases)
+2. **Search existing issues**: [github.com/fluxerapp/fluxer/issues](https://github.com/fluxerapp/fluxer/issues)
+3. **Ask the community**: [Community server](https://fluxer.app/community)
+4. **Email support**: developers@fluxer.app
+
+<Tip>
+Include in your report:
+- Current version (e.g., `v1.2.3`)
+- Target version (e.g., `v1.3.0`)
+- Deployment mode (monolith vs microservices)
+- Database backend (SQLite vs Cassandra)
+- Relevant log excerpts
+</Tip>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Quick Start" icon="rocket" href="/self-hosting/quickstart">
+    Return to the quick start guide
+  </Card>
+  <Card title="Configuration" icon="sliders" href="/self-hosting/configuration">
+    Review configuration options
+  </Card>
+  <Card title="Scaling" icon="chart-line" href="/self-hosting/scaling">
+    Plan for growth and scaling
+  </Card>
+  <Card title="Architecture" icon="diagram-project" href="/self-hosting/architecture">
+    Understand the system design
+  </Card>
+</CardGroup>

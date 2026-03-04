@@ -1,0 +1,400 @@
+---
+title: 'Webhook Resource'
+description: 'Webhook structure and automated messaging'
+---
+
+# Webhook Resource
+
+Webhooks allow external services to post messages to Fluxer channels without a bot account.
+
+## Webhook Object
+
+### Structure
+
+<ResponseField name="id" type="Snowflake" required>
+  Unique webhook identifier
+</ResponseField>
+
+<ResponseField name="type" type="integer" required>
+  Webhook type (see [Webhook Types](#webhook-types))
+</ResponseField>
+
+<ResponseField name="guild_id" type="Snowflake | null">
+  Guild ID where the webhook exists
+</ResponseField>
+
+<ResponseField name="channel_id" type="Snowflake | null">
+  Channel ID where the webhook posts
+</ResponseField>
+
+<ResponseField name="user" type="User object | null">
+  User who created the webhook
+</ResponseField>
+
+<ResponseField name="creator_id" type="Snowflake | null">
+  ID of the creator user
+</ResponseField>
+
+<ResponseField name="name" type="string" required>
+  Webhook display name (1-80 characters)
+</ResponseField>
+
+<ResponseField name="avatar_hash" type="string | null">
+  Hash of the webhook's avatar
+</ResponseField>
+
+<ResponseField name="token" type="string">
+  Secure token for webhook authentication (only returned on creation)
+</ResponseField>
+
+<ResponseField name="application_id" type="Snowflake | null">
+  Application ID (for application webhooks)
+</ResponseField>
+
+<ResponseField name="version" type="integer" required>
+  Version for optimistic concurrency control
+</ResponseField>
+
+### Example Webhook
+
+```json
+{
+  "id": "666777888999000111",
+  "type": 1,
+  "guild_id": "987654321098765432",
+  "channel_id": "444555666777888999",
+  "user": {
+    "id": "123456789012345678",
+    "username": "fluxeruser",
+    "discriminator": 1234,
+    "avatar_hash": "a1b2c3d4e5f6"
+  },
+  "creator_id": "123456789012345678",
+  "name": "GitHub Notifications",
+  "avatar_hash": "webhook_avatar_hash",
+  "token": "webhook_secret_token_here",
+  "version": 1
+}
+```
+
+## Webhook Types
+
+<ParamField name="INCOMING" type="1">
+  Standard incoming webhook for posting messages
+</ParamField>
+
+<ParamField name="CHANNEL_FOLLOWER" type="2">
+  Channel follower webhook (follows another channel)
+</ParamField>
+
+<ParamField name="APPLICATION" type="3">
+  Webhook created by an application (for interactions)
+</ParamField>
+
+## Creating Webhooks
+
+Webhooks are created in a channel and post messages to that channel. The creator needs `MANAGE_WEBHOOKS` permission.
+
+### Webhook Token
+
+The webhook token is only returned when creating or retrieving the webhook with proper permissions. It should be kept secure:
+
+- Never commit tokens to version control
+- Rotate tokens if compromised
+- Use environment variables or secure storage
+
+## Executing Webhooks
+
+Webhooks can post messages using their token without requiring a bot account or OAuth2.
+
+### Request Format
+
+```http
+POST /api/v1/webhooks/{webhook_id}/{webhook_token}
+```
+
+<ParamField body="content" type="string">
+  Message content (max 2000 characters for webhooks)
+</ParamField>
+
+<ParamField body="username" type="string">
+  Override the webhook's default username
+</ParamField>
+
+<ParamField body="avatar_url" type="string">
+  Override the webhook's default avatar (URL)
+</ParamField>
+
+<ParamField body="embeds" type="array">
+  Array of embed objects (max 10)
+</ParamField>
+
+<ParamField body="allowed_mentions" type="object">
+  Control which mentions are allowed
+</ParamField>
+
+<ParamField body="flags" type="integer">
+  Message flags (e.g., suppress embeds)
+</ParamField>
+
+<ParamField query="wait" type="boolean" default="false">
+  Wait for message to be created and return it
+</ParamField>
+
+<ParamField query="thread_id" type="Snowflake">
+  Send message to a specific thread
+</ParamField>
+
+### Example Request
+
+```json
+{
+  "content": "New commit pushed to main branch!",
+  "username": "GitHub Bot",
+  "avatar_url": "https://github.githubassets.com/images/modules/logos_page/GitHub-Mark.png",
+  "embeds": [
+    {
+      "title": "Commit: Fix bug in message handling",
+      "url": "https://github.com/org/repo/commit/abc123",
+      "description": "Fixed an issue where messages weren't properly validated",
+      "color": 3447003,
+      "author": {
+        "name": "octocat",
+        "icon_url": "https://github.com/octocat.png"
+      },
+      "timestamp": "2026-03-04T12:00:00.000Z"
+    }
+  ]
+}
+```
+
+## Webhook vs Bot
+
+### When to use Webhooks:
+
+- Simple one-way notifications
+- External service integrations (CI/CD, monitoring)
+- No need for user interactions
+- Lower setup complexity
+
+### When to use Bots:
+
+- Two-way interactions required
+- Need to read messages or react
+- Complex command handling
+- Guild-specific configurations
+- Require permissions beyond posting
+
+## Rate Limits
+
+Webhooks have separate rate limits from user accounts:
+
+- **Per-webhook:** 30 requests per minute
+- **Global:** 50 requests per second
+
+Exceeding rate limits returns `429 Too Many Requests` with a `Retry-After` header.
+
+## Endpoints
+
+### Create Webhook
+
+```http
+POST /api/v1/channels/{channel_id}/webhooks
+```
+
+Create a webhook in a channel. Requires `MANAGE_WEBHOOKS` permission.
+
+<ParamField body="name" type="string" required>
+  Webhook name (1-80 characters)
+</ParamField>
+
+<ParamField body="avatar" type="string | null">
+  Base64 encoded image data for avatar
+</ParamField>
+
+### Get Channel Webhooks
+
+```http
+GET /api/v1/channels/{channel_id}/webhooks
+```
+
+Returns all webhooks in a channel. Requires `MANAGE_WEBHOOKS` permission.
+
+### Get Guild Webhooks
+
+```http
+GET /api/v1/guilds/{guild_id}/webhooks
+```
+
+Returns all webhooks in the guild. Requires `MANAGE_WEBHOOKS` permission.
+
+### Get Webhook
+
+```http
+GET /api/v1/webhooks/{webhook_id}
+```
+
+Returns webhook information. Requires `MANAGE_WEBHOOKS` permission or webhook token.
+
+### Get Webhook with Token
+
+```http
+GET /api/v1/webhooks/{webhook_id}/{webhook_token}
+```
+
+Returns webhook information using the webhook token (no authentication required).
+
+### Modify Webhook
+
+```http
+PATCH /api/v1/webhooks/{webhook_id}
+```
+
+Modify a webhook. Requires `MANAGE_WEBHOOKS` permission.
+
+<ParamField body="name" type="string">
+  New webhook name
+</ParamField>
+
+<ParamField body="avatar" type="string | null">
+  New avatar (base64 encoded) or null to remove
+</ParamField>
+
+<ParamField body="channel_id" type="Snowflake">
+  Move webhook to a different channel
+</ParamField>
+
+### Modify Webhook with Token
+
+```http
+PATCH /api/v1/webhooks/{webhook_id}/{webhook_token}
+```
+
+Modify a webhook using the token (no authentication required).
+
+### Delete Webhook
+
+```http
+DELETE /api/v1/webhooks/{webhook_id}
+```
+
+Delete a webhook. Requires `MANAGE_WEBHOOKS` permission.
+
+### Delete Webhook with Token
+
+```http
+DELETE /api/v1/webhooks/{webhook_id}/{webhook_token}
+```
+
+Delete a webhook using the token (no authentication required).
+
+### Execute Webhook
+
+```http
+POST /api/v1/webhooks/{webhook_id}/{webhook_token}
+```
+
+Execute a webhook and post a message.
+
+### Execute Slack-Compatible Webhook
+
+```http
+POST /api/v1/webhooks/{webhook_id}/{webhook_token}/slack
+```
+
+Execute a webhook using Slack-compatible JSON format.
+
+### Execute GitHub-Compatible Webhook
+
+```http
+POST /api/v1/webhooks/{webhook_id}/{webhook_token}/github
+```
+
+Execute a webhook using GitHub webhook format.
+
+### Get Webhook Message
+
+```http
+GET /api/v1/webhooks/{webhook_id}/{webhook_token}/messages/{message_id}
+```
+
+Retrieve a message posted by the webhook.
+
+### Edit Webhook Message
+
+```http
+PATCH /api/v1/webhooks/{webhook_id}/{webhook_token}/messages/{message_id}
+```
+
+Edit a message posted by the webhook.
+
+### Delete Webhook Message
+
+```http
+DELETE /api/v1/webhooks/{webhook_id}/{webhook_token}/messages/{message_id}
+```
+
+Delete a message posted by the webhook.
+
+## Security Best Practices
+
+1. **Keep tokens secure** - Never expose webhook tokens publicly
+2. **Validate sources** - Verify requests come from expected sources
+3. **Use HTTPS** - Always use secure connections
+4. **Rotate tokens** - Regenerate tokens periodically or when compromised
+5. **Limit permissions** - Only grant webhook creation to trusted users
+6. **Monitor usage** - Track webhook activity for suspicious patterns
+
+## Common Use Cases
+
+### CI/CD Notifications
+
+```json
+{
+  "content": "Build completed successfully!",
+  "embeds": [{
+    "title": "Build #123",
+    "color": 3066993,
+    "fields": [
+      {"name": "Status", "value": "✅ Passed", "inline": true},
+      {"name": "Duration", "value": "2m 34s", "inline": true}
+    ]
+  }]
+}
+```
+
+### Monitoring Alerts
+
+```json
+{
+  "content": "@here Server alert!",
+  "username": "Monitoring System",
+  "embeds": [{
+    "title": "🚨 High CPU Usage",
+    "description": "Server CPU usage exceeded 90%",
+    "color": 15158332,
+    "timestamp": "2026-03-04T12:00:00.000Z"
+  }]
+}
+```
+
+### RSS/News Feeds
+
+```json
+{
+  "embeds": [{
+    "title": "New Article: Understanding Webhooks",
+    "url": "https://blog.fluxer.chat/webhooks",
+    "description": "Learn how to integrate external services...",
+    "thumbnail": {
+      "url": "https://blog.fluxer.chat/thumbnail.jpg"
+    }
+  }]
+}
+```
+
+## Related Resources
+
+- [Messages](/resources/messages) - Message structure and embeds
+- [Channels](/resources/channels) - Where webhooks post
+- [Applications](/resources/oauth2) - OAuth2 applications

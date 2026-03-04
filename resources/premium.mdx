@@ -1,0 +1,351 @@
+---
+title: 'Premium Resource'
+description: 'Premium subscriptions and features'
+---
+
+# Premium Resource
+
+Fluxer Premium (also called Visionary) unlocks additional features and customization options.
+
+## Premium Types
+
+<ParamField name="NONE" type="0">
+  No premium subscription
+</ParamField>
+
+<ParamField name="SUBSCRIPTION" type="1">
+  Active recurring subscription (monthly or yearly)
+</ParamField>
+
+<ParamField name="LIFETIME" type="2">
+  Lifetime premium (one-time purchase, never expires)
+</ParamField>
+
+## Premium User Object
+
+Premium status is included in the User object:
+
+<ResponseField name="premium_type" type="integer | null">
+  Premium subscription type (0, 1, or 2)
+</ResponseField>
+
+<ResponseField name="premium_since" type="ISO8601 timestamp | null">
+  When the user first became premium
+</ResponseField>
+
+<ResponseField name="premium_until" type="ISO8601 timestamp | null">
+  When the premium subscription expires (null for lifetime)
+</ResponseField>
+
+<ResponseField name="premium_will_cancel" type="boolean">
+  Whether the subscription will cancel at period end
+</ResponseField>
+
+<ResponseField name="premium_billing_cycle" type="string | null">
+  Billing cycle: "monthly", "yearly", or "lifetime"
+</ResponseField>
+
+<ResponseField name="premium_lifetime_sequence" type="integer | null">
+  Lifetime subscriber number (e.g., #1, #42)
+</ResponseField>
+
+## Premium Features
+
+### Profile Customization
+
+<Expandable title="Profile Features">
+  - **Animated Avatar** - Upload GIF avatars
+  - **Animated Banner** - Upload GIF profile banners
+  - **Profile Banner** - Set a custom profile banner image
+  - **Custom Discriminator** - Choose your own discriminator (0000-9999)
+  - **Premium Badge** - Display premium subscriber badge
+  - **Badge Customization** - Show/hide premium badge and details
+</Expandable>
+
+### Messaging
+
+<Expandable title="Messaging Features">
+  - **Global Emojis** - Use custom emojis from any guild in any chat
+  - **Global Stickers** - Use custom stickers from any guild
+  - **Larger Uploads** - Upload files up to 500MB (vs 25MB)
+  - **HD Streaming** - Stream in 1080p/60fps quality
+  - **Better Screen Share** - 1080p screen sharing
+  - **Custom Message Signatures** - Add custom signatures to messages
+</Expandable>
+
+### Guilds
+
+<Expandable title="Guild Features">
+  - **Guild Boost** - Guilds owned by premium users get boost perks
+  - **More Emoji Slots** - Owned guilds get +50% emoji slots
+  - **More Sticker Slots** - Owned guilds get +50% sticker slots
+  - **Animated Guild Icon** - Set animated guild icons
+  - **Guild Banner** - Add custom guild banners
+  - **Vanity URL** - Create custom invite URLs (fluxer.chat/yourname)
+</Expandable>
+
+### Client Features
+
+<Expandable title="Client Enhancements">
+  - **Custom Themes** - Access to premium-only themes
+  - **Theme Customization** - Create custom color schemes
+  - **Priority Support** - Faster response from support team
+  - **Early Access** - Test new features before public release
+  - **Custom Sounds** - Upload custom notification sounds
+  - **HD Video** - Higher quality video calls
+</Expandable>
+
+### Storage & History
+
+<Expandable title="Storage Features">
+  - **Extended Message History** - Access full message history
+  - **Unlimited Saved Messages** - No limit on saved messages
+  - **Cloud Backup** - Automatic settings backup
+  - **Export Data** - Enhanced data export tools
+</Expandable>
+
+## Pricing
+
+### Monthly Subscription
+
+- **$9.99/month** (USD)
+- Billed monthly
+- Cancel anytime
+- Features active while subscribed
+
+### Yearly Subscription
+
+- **$99.99/year** (USD)
+- Save 17% vs monthly
+- Billed annually
+- Cancel anytime, active until year end
+
+### Lifetime
+
+- **$299.99** (USD, one-time)
+- Never expires
+- All premium features forever
+- Exclusive lifetime badge
+- Serial number badge (#1, #42, etc.)
+
+## Premium Badges
+
+Premium subscribers receive badges on their profile:
+
+### Visionary Badge
+
+Displays your premium status with:
+- Premium icon
+- Subscription start date (optional)
+- Lifetime sequence number (for lifetime subscribers)
+
+### Badge Privacy
+
+Control badge visibility:
+
+<ResponseField name="premium_badge_hidden" type="boolean">
+  Hide the premium badge entirely
+</ResponseField>
+
+<ResponseField name="premium_badge_timestamp_hidden" type="boolean">
+  Hide the "Premium since" timestamp
+</ResponseField>
+
+<ResponseField name="premium_badge_sequence_hidden" type="boolean">
+  Hide the lifetime sequence number
+</ResponseField>
+
+## Guild Perks
+
+Guilds owned by premium users automatically receive:
+
+### Emoji & Sticker Slots
+
+- **Base:** 50 emoji slots, 5 sticker slots
+- **With Premium Owner:** 75 emoji slots, 8 sticker slots
+- **With VISIONARY Feature:** Unlimited emoji and stickers
+
+### Upload Limits
+
+- **Base:** Members can upload 25MB files
+- **With Premium Owner:** Members can upload 50MB files
+
+### Customization
+
+- **Animated Icon:** Guild icon can be animated (GIF)
+- **Banner:** Set a guild banner image
+- **Invite Splash:** Custom splash screen for invites
+- **Vanity URL:** Custom invite link
+
+## Premium Onboarding
+
+New premium subscribers see an onboarding flow explaining features:
+
+<ResponseField name="premium_onboarding_dismissed_at" type="ISO8601 timestamp | null">
+  When the user dismissed premium onboarding
+</ResponseField>
+
+Dismiss onboarding:
+
+```http
+POST /api/v1/users/@me/premium/dismiss-onboarding
+```
+
+## Free Trial
+
+Fluxer occasionally offers free premium trials:
+
+- 7-day trial for new users
+- Full access to premium features
+- No credit card required
+- Auto-expires after trial period
+- Can only use trial once per account
+
+## Premium Gifting
+
+Gift premium to other users:
+
+1. Purchase a gift subscription via [Billing](/resources/billing)
+2. Receive a unique gift code
+3. Send the code to the recipient
+4. Recipient redeems code for premium time
+
+Gift options:
+- 1 month premium
+- 1 year premium
+- Custom duration (via support)
+
+## Endpoints
+
+### Get Premium Status
+
+```http
+GET /api/v1/users/@me
+```
+
+Premium details are included in the user object.
+
+### Get Premium Features
+
+```http
+GET /api/v1/premium/features
+```
+
+Returns a list of premium features and their availability.
+
+**Response:**
+
+```json
+{
+  "features": [
+    {
+      "id": "global_emojis",
+      "name": "Global Emojis",
+      "description": "Use custom emojis from any guild",
+      "available": true
+    },
+    {
+      "id": "animated_avatar",
+      "name": "Animated Avatar",
+      "description": "Upload GIF avatars",
+      "available": true
+    }
+  ],
+  "has_premium": true,
+  "premium_type": 1
+}
+```
+
+### Get Premium Perks for Guild
+
+```http
+GET /api/v1/guilds/{guild_id}/premium
+```
+
+Check what premium perks are active for a guild.
+
+**Response:**
+
+```json
+{
+  "owner_has_premium": true,
+  "emoji_limit": 75,
+  "sticker_limit": 8,
+  "upload_limit": 52428800,
+  "features": [
+    "ANIMATED_ICON",
+    "BANNER"
+  ]
+}
+```
+
+### Dismiss Premium Onboarding
+
+```http
+POST /api/v1/users/@me/premium/dismiss-onboarding
+```
+
+Mark premium onboarding as completed.
+
+### Update Badge Settings
+
+```http
+PATCH /api/v1/users/@me/settings
+```
+
+Update premium badge visibility.
+
+<ParamField body="premium_badge_hidden" type="boolean">
+  Hide premium badge
+</ParamField>
+
+<ParamField body="premium_badge_timestamp_hidden" type="boolean">
+  Hide premium since timestamp
+</ParamField>
+
+<ParamField body="premium_badge_sequence_hidden" type="boolean">
+  Hide lifetime sequence number
+</ParamField>
+
+## Premium Expiration
+
+When premium expires:
+
+- Premium features are disabled immediately
+- Custom discriminator may be reset (if in use)
+- Animated avatars/banners become static
+- Guild perks removed if no other premium owner
+- Upload size reduced to free tier limits
+- Message history access restricted
+
+## Premium Refunds
+
+See [Billing](/resources/billing) for refund policies.
+
+## Premium Support
+
+Premium subscribers get:
+
+- Priority support queue
+- Faster response times (typically &lt;24h)
+- Dedicated premium support channel
+- Direct line to development team
+
+Contact premium support:
+- Email: premium@fluxer.chat
+- In-app: Premium Support button in settings
+- Discord: #premium-support channel
+
+## Grandfathered Plans
+
+Users who subscribed during early access or special promotions may have grandfathered pricing:
+
+- Locked-in lower rates
+- Maintains price as long as subscription remains active
+- Canceling forfeits grandfathered pricing
+
+## Related Resources
+
+- [Billing](/resources/billing) - Manage subscriptions and payments
+- [Users](/resources/users) - User premium status fields
+- [Guilds](/resources/guilds) - Guild premium perks

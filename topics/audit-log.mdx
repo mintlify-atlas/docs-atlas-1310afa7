@@ -1,0 +1,509 @@
+---
+title: Audit Log
+description: Guild audit log events and action types for tracking administrative actions
+---
+
+The **audit log** records administrative actions performed in guilds. Each action generates an audit log entry that tracks who did what, when, and to whom.
+
+## Audit Log Structure
+
+Audit log entries include:
+
+<ParamField path="id" type="snowflake">
+  Unique ID of the audit log entry
+</ParamField>
+
+<ParamField path="action_type" type="integer">
+  Type of action performed (see [Action Types](#action-types))
+</ParamField>
+
+<ParamField path="user_id" type="snowflake">
+  ID of the user who performed the action
+</ParamField>
+
+<ParamField path="target_id" type="snowflake">
+  ID of the affected entity (user, channel, role, etc.)
+</ParamField>
+
+<ParamField path="changes" type="array">
+  Array of changes made (before/after values)
+</ParamField>
+
+<ParamField path="options" type="object">
+  Additional metadata about the action
+</ParamField>
+
+<ParamField path="reason" type="string">
+  Reason provided for the action (optional)
+</ParamField>
+
+## Action Types
+
+All audit log action types:
+
+### Guild Actions
+
+<CodeGroup>
+```typescript Guild
+GUILD_UPDATE = 1  // Guild settings updated
+```
+</CodeGroup>
+
+**Tracked Changes:**
+- Name
+- Icon
+- Description
+- Features
+- Owner transfer
+- Region
+- Verification level
+
+### Channel Actions
+
+<CodeGroup>
+```typescript Channels
+CHANNEL_CREATE = 10           // Channel created
+CHANNEL_UPDATE = 11           // Channel updated
+CHANNEL_DELETE = 12           // Channel deleted
+CHANNEL_OVERWRITE_CREATE = 13 // Permission overwrite created
+CHANNEL_OVERWRITE_UPDATE = 14 // Permission overwrite updated
+CHANNEL_OVERWRITE_DELETE = 15 // Permission overwrite deleted
+```
+</CodeGroup>
+
+**Tracked Changes:**
+- Channel name
+- Channel type
+- Topic
+- NSFW setting
+- Slowmode
+- Position
+- Permission overwrites
+- Parent category
+
+### Member Actions
+
+<CodeGroup>
+```typescript Members
+MEMBER_KICK = 20         // Member kicked
+MEMBER_PRUNE = 21        // Members pruned
+MEMBER_BAN_ADD = 22      // Member banned
+MEMBER_BAN_REMOVE = 23   // Ban removed
+MEMBER_UPDATE = 24       // Member updated
+MEMBER_ROLE_UPDATE = 25  // Member roles updated
+MEMBER_MOVE = 26         // Member moved to voice channel
+MEMBER_DISCONNECT = 27   // Member disconnected from voice
+BOT_ADD = 28             // Bot added to guild
+```
+</CodeGroup>
+
+**Tracked Changes:**
+- Nickname
+- Roles added/removed
+- Mute status
+- Deaf status
+- Communication timeout
+- Voice channel
+
+### Role Actions
+
+<CodeGroup>
+```typescript Roles
+ROLE_CREATE = 30  // Role created
+ROLE_UPDATE = 31  // Role updated
+ROLE_DELETE = 32  // Role deleted
+```
+</CodeGroup>
+
+**Tracked Changes:**
+- Role name
+- Color
+- Permissions
+- Position
+- Mentionable
+- Hoisted
+
+### Invite Actions
+
+<CodeGroup>
+```typescript Invites
+INVITE_CREATE = 40  // Invite created
+INVITE_UPDATE = 41  // Invite updated
+INVITE_DELETE = 42  // Invite deleted
+```
+</CodeGroup>
+
+**Tracked Changes:**
+- Code
+- Max uses
+- Max age
+- Temporary membership
+- Creator
+
+### Webhook Actions
+
+<CodeGroup>
+```typescript Webhooks
+WEBHOOK_CREATE = 50  // Webhook created
+WEBHOOK_UPDATE = 51  // Webhook updated
+WEBHOOK_DELETE = 52  // Webhook deleted
+```
+</CodeGroup>
+
+**Tracked Changes:**
+- Name
+- Avatar
+- Channel
+
+### Emoji Actions
+
+<CodeGroup>
+```typescript Emojis
+EMOJI_CREATE = 60  // Emoji created
+EMOJI_UPDATE = 61  // Emoji updated
+EMOJI_DELETE = 62  // Emoji deleted
+```
+</CodeGroup>
+
+**Tracked Changes:**
+- Name
+- Roles allowed to use
+
+### Sticker Actions
+
+<CodeGroup>
+```typescript Stickers
+STICKER_CREATE = 90  // Sticker created
+STICKER_UPDATE = 91  // Sticker updated
+STICKER_DELETE = 92  // Sticker deleted
+```
+</CodeGroup>
+
+**Tracked Changes:**
+- Name
+- Description
+- Tags
+
+### Message Actions
+
+<CodeGroup>
+```typescript Messages
+MESSAGE_DELETE = 72       // Message deleted
+MESSAGE_BULK_DELETE = 73  // Messages bulk deleted
+MESSAGE_PIN = 74          // Message pinned
+MESSAGE_UNPIN = 75        // Message unpinned
+```
+</CodeGroup>
+
+**Tracked Changes:**
+- Message content (for deletions)
+- Pin status
+
+## Fetching Audit Logs
+
+### Get Audit Log
+
+```http
+GET /guilds/{guild_id}/audit-logs
+```
+
+**Query Parameters:**
+
+<ParamField path="user_id" type="snowflake">
+  Filter by user who performed actions
+</ParamField>
+
+<ParamField path="action_type" type="integer">
+  Filter by action type
+</ParamField>
+
+<ParamField path="before" type="snowflake">
+  Get entries before this ID
+</ParamField>
+
+<ParamField path="limit" type="integer">
+  Max entries to return (1-100, default 50)
+</ParamField>
+
+**Example:**
+
+```typescript
+const response = await fetch(
+  `/api/guilds/${guildId}/audit-logs?action_type=22&limit=25`,
+  {
+    headers: { 'Authorization': `Bearer ${token}` }
+  }
+);
+
+const auditLog = await response.json();
+```
+
+**Response:**
+
+```json
+{
+  "audit_log_entries": [
+    {
+      "id": "123456789",
+      "action_type": 22,
+      "user_id": "987654321",
+      "target_id": "111222333",
+      "reason": "Spamming",
+      "changes": [],
+      "options": {
+        "delete_member_days": "7",
+        "members_removed": "1"
+      },
+      "created_at": "2024-01-15T10:30:00.000Z"
+    }
+  ],
+  "users": [
+    {
+      "id": "987654321",
+      "username": "moderator",
+      "avatar": "a_1234567890"
+    }
+  ]
+}
+```
+
+## Change Object
+
+Changes track before/after values:
+
+```json
+{
+  "key": "name",
+  "old_value": "Old Channel Name",
+  "new_value": "New Channel Name"
+}
+```
+
+<ParamField path="key" type="string">
+  Property that was changed
+</ParamField>
+
+<ParamField path="old_value" type="any">
+  Value before the change
+</ParamField>
+
+<ParamField path="new_value" type="any">
+  Value after the change
+</ParamField>
+
+## Options Object
+
+Additional metadata for specific actions:
+
+### Member Prune
+
+```json
+{
+  "delete_member_days": "7",
+  "members_removed": "15"
+}
+```
+
+### Message Delete
+
+```json
+{
+  "channel_id": "123456789",
+  "count": "5"
+}
+```
+
+### Member Move/Disconnect
+
+```json
+{
+  "channel_id": "123456789",
+  "count": "3"
+}
+```
+
+### Role/Permission Update
+
+```json
+{
+  "role_name": "Admin",
+  "type": "0"
+}
+```
+
+## Required Permissions
+
+<Note>
+Viewing audit logs requires the `VIEW_AUDIT_LOG` permission.
+</Note>
+
+```typescript
+import { Permissions } from '@fluxer/constants';
+
+// Check permission before accessing
+await requirePermission(gatewayService, {
+  guildId,
+  userId,
+  permission: Permissions.VIEW_AUDIT_LOG
+});
+```
+
+## Filtering Examples
+
+### Get All Bans
+
+```typescript
+const response = await fetch(
+  `/api/guilds/${guildId}/audit-logs?action_type=22`,
+  { headers: { 'Authorization': `Bearer ${token}` } }
+);
+```
+
+### Get Actions by Specific User
+
+```typescript
+const response = await fetch(
+  `/api/guilds/${guildId}/audit-logs?user_id=${moderatorId}`,
+  { headers: { 'Authorization': `Bearer ${token}` } }
+);
+```
+
+### Get Recent Channel Changes
+
+```typescript
+const channelActions = [10, 11, 12]; // CREATE, UPDATE, DELETE
+
+for (const action of channelActions) {
+  const response = await fetch(
+    `/api/guilds/${guildId}/audit-logs?action_type=${action}&limit=10`,
+    { headers: { 'Authorization': `Bearer ${token}` } }
+  );
+}
+```
+
+## Pagination
+
+Audit logs support snowflake-based pagination:
+
+```typescript
+let lastId: string | null = null;
+const allEntries = [];
+
+while (true) {
+  const url = lastId
+    ? `/api/guilds/${guildId}/audit-logs?before=${lastId}&limit=100`
+    : `/api/guilds/${guildId}/audit-logs?limit=100`;
+  
+  const response = await fetch(url, {
+    headers: { 'Authorization': `Bearer ${token}` }
+  });
+  
+  const data = await response.json();
+  
+  if (data.audit_log_entries.length === 0) break;
+  
+  allEntries.push(...data.audit_log_entries);
+  lastId = data.audit_log_entries[data.audit_log_entries.length - 1].id;
+}
+```
+
+## Providing Reasons
+
+Include an audit log reason when performing actions:
+
+```http
+DELETE /guilds/{guild_id}/members/{user_id}
+X-Audit-Log-Reason: Spamming in #general
+```
+
+```typescript
+await fetch(`/api/guilds/${guildId}/members/${userId}`, {
+  method: 'DELETE',
+  headers: {
+    'Authorization': `Bearer ${token}`,
+    'X-Audit-Log-Reason': 'Spamming in #general'
+  }
+});
+```
+
+<Info>
+Reasons are limited to 512 characters and will appear in the audit log.
+</Info>
+
+## Retention
+
+Audit log entries are retained for **90 days** after creation.
+
+## Search Limitations
+
+<Warning>
+The audit log API does not support full-text search. Filter by `user_id` or `action_type` for best results.
+</Warning>
+
+## Best Practices
+
+<Card title="Always Provide Reasons" icon="message">
+Include clear, descriptive reasons for moderation actions to maintain transparency.
+</Card>
+
+<Card title="Regular Reviews" icon="calendar">
+Regularly review audit logs to monitor for unauthorized actions or suspicious behavior.
+</Card>
+
+<Card title="Automate Monitoring" icon="robot">
+Set up automated alerts for critical actions (bans, role changes, permission updates).
+</Card>
+
+<Card title="Export Important Logs" icon="download">
+Export and archive critical audit log entries before they expire (90 days).
+</Card>
+
+## Action Type Reference
+
+```typescript
+export enum AuditLogActionType {
+  GUILD_UPDATE = 1,
+  
+  CHANNEL_CREATE = 10,
+  CHANNEL_UPDATE = 11,
+  CHANNEL_DELETE = 12,
+  CHANNEL_OVERWRITE_CREATE = 13,
+  CHANNEL_OVERWRITE_UPDATE = 14,
+  CHANNEL_OVERWRITE_DELETE = 15,
+  
+  MEMBER_KICK = 20,
+  MEMBER_PRUNE = 21,
+  MEMBER_BAN_ADD = 22,
+  MEMBER_BAN_REMOVE = 23,
+  MEMBER_UPDATE = 24,
+  MEMBER_ROLE_UPDATE = 25,
+  MEMBER_MOVE = 26,
+  MEMBER_DISCONNECT = 27,
+  BOT_ADD = 28,
+  
+  ROLE_CREATE = 30,
+  ROLE_UPDATE = 31,
+  ROLE_DELETE = 32,
+  
+  INVITE_CREATE = 40,
+  INVITE_UPDATE = 41,
+  INVITE_DELETE = 42,
+  
+  WEBHOOK_CREATE = 50,
+  WEBHOOK_UPDATE = 51,
+  WEBHOOK_DELETE = 52,
+  
+  EMOJI_CREATE = 60,
+  EMOJI_UPDATE = 61,
+  EMOJI_DELETE = 62,
+  
+  STICKER_CREATE = 90,
+  STICKER_UPDATE = 91,
+  STICKER_DELETE = 92,
+  
+  MESSAGE_DELETE = 72,
+  MESSAGE_BULK_DELETE = 73,
+  MESSAGE_PIN = 74,
+  MESSAGE_UNPIN = 75
+}
+```

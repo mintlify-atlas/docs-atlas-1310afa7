@@ -1,0 +1,625 @@
+---
+title: 'Media and Embeds'
+description: 'Rich media attachments, embeds, link previews, and file handling in Fluxer'
+icon: 'image'
+---
+
+## Overview
+
+Fluxer provides comprehensive support for rich media content including file attachments, embedded content, automatic link previews (unfurling), and rich embed objects for creating visually appealing messages.
+
+<CardGroup cols={2}>
+  <Card title="File Attachments" icon="paperclip">
+    Upload and share images, videos, documents, and more
+  </Card>
+  <Card title="Rich Embeds" icon="window">
+    Structured content with titles, descriptions, and media
+  </Card>
+  <Card title="Link Previews" icon="link">
+    Automatic unfurling of websites, social media, and more
+  </Card>
+  <Card title="Attachment References" icon="hashtag">
+    Reference uploaded files in embeds with `attachment://` URLs
+  </Card>
+</CardGroup>
+
+## File Attachments
+
+Attachments allow users to share files of various types.
+
+### Uploading Attachments
+
+<Steps>
+  <Step title="Upload to Storage">
+    ```typescript
+    // First, upload the file to get an upload ID
+    const formData = new FormData();
+    formData.append('file', fileBlob, 'image.png');
+    
+    const uploadResponse = await fetch('/api/upload', {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${token}` },
+      body: formData
+    });
+    
+    const { upload_filename } = await uploadResponse.json();
+    ```
+  </Step>
+  
+  <Step title="Send Message with Attachment">
+    ```typescript
+    const message = await messageSendService.sendMessage({
+      user,
+      channelId,
+      data: {
+        content: 'Check out this image!',
+        attachments: [
+          {
+            upload_filename, // From upload step
+            filename: 'image.png',
+            description: 'A beautiful sunset',
+            is_spoiler: false
+          }
+        ]
+      },
+      requestCache
+    });
+    ```
+  </Step>
+</Steps>
+
+### Attachment Types
+
+Fluxer handles different file types with specialized rendering:
+
+<Tabs>
+  <Tab title="Images">
+    ```typescript
+    // Supported: PNG, JPEG, GIF, WEBP
+    {
+      filename: 'photo.jpg',
+      content_type: 'image/jpeg',
+      width: 1920,
+      height: 1080,
+      size: 245680,
+      url: 'https://cdn.fluxer.com/attachments/...',
+      proxy_url: 'https://media.fluxer.com/attachments/...'
+    }
+    ```
+    
+    <Info>
+    Images are automatically resized and optimized for display. Original files are preserved.
+    </Info>
+  </Tab>
+  
+  <Tab title="Videos">
+    ```typescript
+    // Supported: MP4, WEBM, MOV
+    {
+      filename: 'video.mp4',
+      content_type: 'video/mp4',
+      width: 1280,
+      height: 720,
+      size: 5242880, // 5 MB
+      url: 'https://cdn.fluxer.com/attachments/...',
+      proxy_url: 'https://media.fluxer.com/attachments/...'
+    }
+    ```
+    
+    Videos are played inline in the client with controls.
+  </Tab>
+  
+  <Tab title="Audio">
+    ```typescript
+    // Supported: MP3, OGG, WAV, M4A
+    {
+      filename: 'song.mp3',
+      content_type: 'audio/mpeg',
+      size: 3145728,
+      duration_secs: 180.5,
+      waveform: 'base64-encoded-waveform-data'
+    }
+    ```
+    
+    Audio files display a waveform player.
+  </Tab>
+  
+  <Tab title="Documents">
+    ```typescript
+    // PDF, TXT, code files, etc.
+    {
+      filename: 'document.pdf',
+      content_type: 'application/pdf',
+      size: 1048576,
+      url: 'https://cdn.fluxer.com/attachments/...'
+    }
+    ```
+    
+    Text-based files can be previewed inline with syntax highlighting.
+  </Tab>
+</Tabs>
+
+### Attachment Limits
+
+<ResponseField name="Max File Size" type="number">
+  Default: 8 MB per file (configurable via limits)
+</ResponseField>
+
+<ResponseField name="Max Attachments" type="number">
+  Default: 10 files per message
+</ResponseField>
+
+<ResponseField name="Total Message Size" type="number">
+  All attachments + content must be under total size limit
+</ResponseField>
+
+### Spoiler Attachments
+
+```typescript
+// Mark attachment as spoiler (blurred until clicked)
+const message = await messageSendService.sendMessage({
+  user,
+  channelId,
+  data: {
+    content: 'Major spoilers ahead!',
+    attachments: [
+      {
+        upload_filename,
+        filename: 'SPOILER_ending.png', // Prefix with SPOILER_
+        is_spoiler: true
+      }
+    ]
+  },
+  requestCache
+});
+```
+
+## Rich Embeds
+
+Embeds are structured content blocks with titles, descriptions, colors, images, and fields.
+
+### Creating Embeds
+
+<CodeGroup>
+```typescript Basic Embed
+const message = await messageSendService.sendMessage({
+  user,
+  channelId,
+  data: {
+    content: 'Check this out:',
+    embeds: [
+      {
+        title: 'Announcement',
+        description: 'We have some exciting news to share!',
+        color: 0x5865F2, // Blurple
+        timestamp: new Date().toISOString()
+      }
+    ]
+  },
+  requestCache
+});
+```
+
+```typescript Rich Embed
+const richEmbed = {
+  title: 'Server Status',
+  description: 'All systems operational',
+  url: 'https://status.example.com',
+  color: 0x57F287, // Green
+  timestamp: new Date().toISOString(),
+  
+  author: {
+    name: 'Status Bot',
+    url: 'https://example.com',
+    icon_url: 'https://cdn.example.com/bot-icon.png'
+  },
+  
+  thumbnail: {
+    url: 'https://cdn.example.com/check-icon.png'
+  },
+  
+  fields: [
+    {
+      name: 'API',
+      value: '✅ Operational',
+      inline: true
+    },
+    {
+      name: 'Gateway',
+      value: '✅ Operational',
+      inline: true
+    },
+    {
+      name: 'Database',
+      value: '✅ Operational',
+      inline: true
+    },
+    {
+      name: 'Uptime',
+      value: '99.95%',
+      inline: false
+    }
+  ],
+  
+  image: {
+    url: 'https://cdn.example.com/status-graph.png'
+  },
+  
+  footer: {
+    text: 'Last updated',
+    icon_url: 'https://cdn.example.com/clock-icon.png'
+  }
+};
+```
+</CodeGroup>
+
+### Embed Structure
+
+<ResponseField name="title" type="string">
+  Main title (max 256 characters)
+</ResponseField>
+
+<ResponseField name="description" type="string">
+  Main content (max 4096 characters, supports markdown)
+</ResponseField>
+
+<ResponseField name="url" type="string">
+  URL that title links to
+</ResponseField>
+
+<ResponseField name="color" type="integer">
+  Color code of the embed's left border (hex as decimal)
+</ResponseField>
+
+<ResponseField name="timestamp" type="string">
+  ISO 8601 timestamp displayed in footer
+</ResponseField>
+
+<ResponseField name="author" type="object">
+  Author information displayed at top
+  - `name`: Author name (256 chars)
+  - `url`: URL author name links to
+  - `icon_url`: Small icon next to author name
+</ResponseField>
+
+<ResponseField name="thumbnail" type="object">
+  Small image displayed in top-right
+  - `url`: Image URL
+  - `width`: Image width (optional)
+  - `height`: Image height (optional)
+</ResponseField>
+
+<ResponseField name="image" type="object">
+  Large image displayed in embed body
+  - `url`: Image URL or `attachment://filename`
+  - `width`: Image width (optional)
+  - `height`: Image height (optional)
+</ResponseField>
+
+<ResponseField name="footer" type="object">
+  Footer text and icon
+  - `text`: Footer text (2048 chars)
+  - `icon_url`: Small footer icon
+</ResponseField>
+
+<ResponseField name="fields" type="array">
+  Array of field objects (max 25)
+  - `name`: Field name (256 chars)
+  - `value`: Field value (1024 chars)
+  - `inline`: Whether field displays inline (boolean)
+</ResponseField>
+
+### Embed Limits
+
+<Warning>
+Total characters across all embed fields must not exceed 6000 characters.
+</Warning>
+
+- Title: 256 characters
+- Description: 4096 characters
+- Fields: 25 maximum
+- Field name: 256 characters
+- Field value: 1024 characters
+- Footer text: 2048 characters
+- Author name: 256 characters
+- Total: 6000 characters
+
+## Attachment References in Embeds
+
+You can reference uploaded attachments in embed images using `attachment://` URLs:
+
+```typescript
+const message = await messageSendService.sendMessage({
+  user,
+  channelId,
+  data: {
+    content: 'Profile card',
+    attachments: [
+      {
+        upload_filename,
+        filename: 'profile-banner.png'
+      }
+    ],
+    embeds: [
+      {
+        title: 'User Profile',
+        description: 'Welcome to my profile!',
+        image: {
+          url: 'attachment://profile-banner.png' // References attachment
+        },
+        thumbnail: {
+          url: 'attachment://profile-banner.png' // Can reuse same attachment
+        }
+      }
+    ]
+  },
+  requestCache
+});
+```
+
+<Info>
+The `attachment://` URLs are automatically resolved to CDN URLs before the message is dispatched to clients.
+</Info>
+
+### Validation
+
+```typescript
+// System validates attachment references
+messageEmbedAttachmentResolver.validateAttachmentReferences({
+  embeds: data.embeds,
+  attachments: data.attachments
+});
+
+// Throws error if:
+// - Embed references attachment:// but no attachments provided
+// - Embed references attachment that doesn't exist
+// - Attachment filename doesn't match reference
+```
+
+## Link Previews (Unfurling)
+
+Fluxer automatically generates previews for URLs in messages.
+
+### Supported Platforms
+
+<CardGroup cols={2}>
+  <Card title="Social Media" icon="hashtag">
+    Twitter/X, Bluesky, Instagram, TikTok
+  </Card>
+  <Card title="Media" icon="play">
+    YouTube, Vimeo, Spotify, SoundCloud
+  </Card>
+  <Card title="Development" icon="code">
+    GitHub, GitLab, Stack Overflow
+  </Card>
+  <Card title="General" icon="globe">
+    Any website with OpenGraph or oEmbed
+  </Card>
+</CardGroup>
+
+### How It Works
+
+<Steps>
+  <Step title="URL Detection">
+    Client or server detects URLs in message content
+  </Step>
+  
+  <Step title="Unfurl Request">
+    Server fetches URL metadata (OpenGraph, oEmbed, etc.)
+  </Step>
+  
+  <Step title="Embed Generation">
+    Server generates embed object from metadata
+  </Step>
+  
+  <Step title="Dispatch">
+    Embed is added to message and dispatched to clients
+  </Step>
+</Steps>
+
+### Example Unfurled Content
+
+```typescript
+// User sends message with URL
+const message = await messageSendService.sendMessage({
+  user,
+  channelId,
+  data: {
+    content: 'Check out this article: https://example.com/cool-article'
+  },
+  requestCache
+});
+
+// Server automatically adds unfurled embed:
+// {
+//   type: 'link',
+//   url: 'https://example.com/cool-article',
+//   title: 'Cool Article Title',
+//   description: 'This article is about...',
+//   thumbnail: {
+//     url: 'https://example.com/og-image.jpg'
+//   },
+//   provider: {
+//     name: 'Example.com',
+//     url: 'https://example.com'
+//   }
+// }
+```
+
+### Suppressing Embeds
+
+Users can prevent link unfurling:
+
+```typescript
+// Suppress embeds with angle brackets
+const message = await messageSendService.sendMessage({
+  user,
+  channelId,
+  data: {
+    content: 'No preview: <https://example.com/article>'
+  },
+  requestCache
+});
+
+// Or suppress via flags
+const message = await messageSendService.sendMessage({
+  user,
+  channelId,
+  data: {
+    content: 'https://example.com/article',
+    flags: MessageFlags.SUPPRESS_EMBEDS
+  },
+  requestCache
+});
+```
+
+## Message Editing with Media
+
+You can modify attachments and embeds when editing messages:
+
+<CodeGroup>
+```typescript Add Attachment
+// Add new attachment to existing message
+const edited = await messageEditService.editMessage({
+  user,
+  channelId,
+  messageId,
+  data: {
+    attachments: [
+      ...existingAttachments,
+      {
+        upload_filename: newUploadId,
+        filename: 'additional-image.png'
+      }
+    ]
+  },
+  requestCache
+});
+```
+
+```typescript Remove Attachment
+// Remove attachment by excluding from array
+const edited = await messageEditService.editMessage({
+  user,
+  channelId,
+  messageId,
+  data: {
+    attachments: existingAttachments.filter(a => a.id !== attachmentIdToRemove)
+  },
+  requestCache
+});
+```
+
+```typescript Update Embeds
+// Modify embed content
+const edited = await messageEditService.editMessage({
+  user,
+  channelId,
+  messageId,
+  data: {
+    embeds: [
+      {
+        ...existingEmbed,
+        description: 'Updated description'
+      }
+    ]
+  },
+  requestCache
+});
+```
+</CodeGroup>
+
+<Warning>
+When editing, if you include `attachment://` references in embeds, ensure the referenced attachments still exist or are being added.
+</Warning>
+
+## Permissions
+
+<ResponseField name="ATTACH_FILES" type="Permission" required>
+  Required to upload attachments to messages
+</ResponseField>
+
+<ResponseField name="EMBED_LINKS" type="Permission" required>
+  Required to send messages with embeds or link previews
+</ResponseField>
+
+<ResponseField name="USE_EXTERNAL_EMOJIS" type="Permission">
+  Required to use custom emojis in embed descriptions
+</ResponseField>
+
+## Best Practices
+
+<Steps>
+  <Step title="Optimize Media Files">
+    Compress images and videos before uploading to reduce bandwidth and improve load times.
+  </Step>
+  
+  <Step title="Use Attachment References">
+    Prefer `attachment://` URLs in embeds to avoid uploading the same file multiple times.
+  </Step>
+  
+  <Step title="Provide Alt Text">
+    Use the `description` field on attachments for accessibility.
+  </Step>
+  
+  <Step title="Mind Embed Limits">
+    Keep total characters under 6000 across all embed fields.
+  </Step>
+  
+  <Step title="Test Link Previews">
+    Verify your website has proper OpenGraph tags for nice unfurling.
+  </Step>
+  
+  <Step title="Handle Upload Failures">
+    Implement retry logic for failed uploads with exponential backoff.
+  </Step>
+</Steps>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Attachment Upload Fails">
+    - Check file size limits
+    - Verify file type is supported
+    - Ensure you have `ATTACH_FILES` permission
+    - Check network connectivity
+  </Accordion>
+  
+  <Accordion title="Embed Not Displaying">
+    - Verify you have `EMBED_LINKS` permission
+    - Check total character count under 6000
+    - Ensure all URLs are valid and accessible
+    - Validate embed structure matches schema
+  </Accordion>
+  
+  <Accordion title="Link Preview Not Working">
+    - Check if URL is publicly accessible
+    - Verify website has OpenGraph tags
+    - Ensure embeds aren't suppressed with `<>` or flags
+    - Some URLs may be blocklisted
+  </Accordion>
+  
+  <Accordion title="Attachment Reference Fails">
+    - Verify attachment filename matches exactly
+    - Ensure attachment is included in same request
+    - Check that `attachment://` prefix is correct
+    - Validate attachment hasn't been deleted
+  </Accordion>
+</AccordionGroup>
+
+## Related Resources
+
+<CardGroup cols={2}>
+  <Card title="Messaging" icon="message" href="/features/messaging">
+    Learn about sending messages
+  </Card>
+  <Card title="Custom Expressions" icon="face-laugh" href="/features/custom-expressions">
+    Add custom emojis and stickers
+  </Card>
+  <Card title="Communities" icon="users" href="/features/communities">
+    Understand channel permissions
+  </Card>
+  <Card title="API Reference" icon="code" href="/api-reference">
+    Complete API documentation
+  </Card>
+</CardGroup>

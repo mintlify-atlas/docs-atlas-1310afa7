@@ -1,0 +1,817 @@
+---
+title: Gateway Events
+description: Complete reference of all dispatch events sent by the Gateway
+---
+
+Gateway events are sent via **Dispatch** messages (opcode 0). Each event has a type (`t` field) and contains specific data in the `d` field.
+
+## Event Structure
+
+All events follow this format:
+
+```json
+{
+  "op": 0,
+  "t": "EVENT_NAME",
+  "s": 42,
+  "d": {
+    // Event-specific data
+  }
+}
+```
+
+## Event Categories
+
+<CardGroup cols={3}>
+  <Card title="Session" icon="plug">
+    READY, RESUMED
+  </Card>
+  <Card title="Messages" icon="message">
+    MESSAGE_CREATE, MESSAGE_UPDATE, MESSAGE_DELETE
+  </Card>
+  <Card title="Guilds" icon="users">
+    GUILD_CREATE, GUILD_UPDATE, GUILD_DELETE
+  </Card>
+  <Card title="Channels" icon="hashtag">
+    CHANNEL_CREATE, CHANNEL_UPDATE, CHANNEL_DELETE
+  </Card>
+  <Card title="Members" icon="user">
+    GUILD_MEMBER_UPDATE, GUILD_MEMBER_ADD, GUILD_MEMBER_REMOVE
+  </Card>
+  <Card title="Reactions" icon="face-smile">
+    MESSAGE_REACTION_ADD, MESSAGE_REACTION_REMOVE
+  </Card>
+  <Card title="Voice" icon="microphone">
+    VOICE_STATE_UPDATE, VOICE_SERVER_UPDATE
+  </Card>
+  <Card title="Presence" icon="signal">
+    PRESENCE_UPDATE
+  </Card>
+  <Card title="Other" icon="ellipsis">
+    TYPING_START, RELATIONSHIP_ADD, and more
+  </Card>
+</CardGroup>
+
+---
+
+## Session Events
+
+### READY
+
+Sent after successful authentication. Contains initial state data.
+
+**Example:**
+
+```json
+{
+  "op": 0,
+  "t": "READY",
+  "s": 1,
+  "d": {
+    "v": 1,
+    "user": {
+      "id": "1234567890",
+      "username": "fluxer_user",
+      "discriminator": "0001"
+    },
+    "guilds": [
+      {
+        "id": "9876543210",
+        "name": "My Guild",
+        "unavailable": false
+      }
+    ],
+    "session_id": "abc123def456",
+    "resume_gateway_url": "wss://gateway.fluxer.example",
+    "relationships": [],
+    "private_channels": []
+  }
+}
+```
+
+**Key Fields:**
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `v` | integer | Gateway version (1) |
+| `user` | object | The authenticated user |
+| `guilds` | array | Guilds the user is in |
+| `session_id` | string | Session ID for resuming |
+| `resume_gateway_url` | string | URL to use when resuming |
+| `relationships` | array | User relationships (friends, blocked) |
+| `private_channels` | array | DM and group DM channels |
+
+<Info>
+  Store `session_id` to enable session resumption after disconnects.
+</Info>
+
+---
+
+### RESUMED
+
+Sent after successfully resuming a session.
+
+**Example:**
+
+```json
+{
+  "op": 0,
+  "t": "RESUMED",
+  "s": 45,
+  "d": null
+}
+```
+
+After this event, the Gateway continues sending new events normally.
+
+Implementation: `gateway_handler.erl:handle_resume_success/5`
+
+---
+
+## Message Events
+
+### MESSAGE_CREATE
+
+A message was created.
+
+**Example:**
+
+```json
+{
+  "op": 0,
+  "t": "MESSAGE_CREATE",
+  "s": 42,
+  "d": {
+    "id": "1234567890",
+    "channel_id": "9876543210",
+    "guild_id": "1111111111",
+    "author": {
+      "id": "2222222222",
+      "username": "sender",
+      "discriminator": "0001"
+    },
+    "content": "Hello, world!",
+    "timestamp": "2026-03-04T12:00:00.000Z",
+    "edited_timestamp": null,
+    "mentions": [],
+    "attachments": []
+  }
+}
+```
+
+---
+
+### MESSAGE_UPDATE
+
+A message was edited.
+
+**Example:**
+
+```json
+{
+  "op": 0,
+  "t": "MESSAGE_UPDATE",
+  "s": 43,
+  "d": {
+    "id": "1234567890",
+    "channel_id": "9876543210",
+    "content": "Edited content",
+    "edited_timestamp": "2026-03-04T12:01:00.000Z"
+  }
+}
+```
+
+<Note>
+  MESSAGE_UPDATE may only include changed fields, not the complete message object.
+</Note>
+
+---
+
+### MESSAGE_DELETE
+
+A message was deleted.
+
+**Example:**
+
+```json
+{
+  "op": 0,
+  "t": "MESSAGE_DELETE",
+  "s": 44,
+  "d": {
+    "id": "1234567890",
+    "channel_id": "9876543210",
+    "guild_id": "1111111111"
+  }
+}
+```
+
+---
+
+### MESSAGE_DELETE_BULK
+
+Multiple messages were deleted at once.
+
+**Example:**
+
+```json
+{
+  "op": 0,
+  "t": "MESSAGE_DELETE_BULK",
+  "s": 45,
+  "d": {
+    "ids": ["1234567890", "1234567891", "1234567892"],
+    "channel_id": "9876543210",
+    "guild_id": "1111111111"
+  }
+}
+```
+
+---
+
+## Reaction Events
+
+### MESSAGE_REACTION_ADD
+
+A reaction was added to a message.
+
+**Example:**
+
+```json
+{
+  "op": 0,
+  "t": "MESSAGE_REACTION_ADD",
+  "s": 46,
+  "d": {
+    "user_id": "2222222222",
+    "channel_id": "9876543210",
+    "message_id": "1234567890",
+    "guild_id": "1111111111",
+    "emoji": {
+      "id": null,
+      "name": "👍"
+    },
+    "member": {
+      "user": { /* user object */ },
+      "roles": ["3333333333"]
+    }
+  }
+}
+```
+
+<Info>
+  The Gateway may buffer rapid reactions and send them as MESSAGE_REACTION_ADD_MANY instead.
+</Info>
+
+---
+
+### MESSAGE_REACTION_ADD_MANY
+
+Multiple reactions were added (batched by Gateway).
+
+**Example:**
+
+```json
+{
+  "op": 0,
+  "t": "MESSAGE_REACTION_ADD_MANY",
+  "s": 47,
+  "d": {
+    "channel_id": "9876543210",
+    "message_id": "1234567890",
+    "guild_id": "1111111111",
+    "reactions": [
+      {
+        "user_id": "2222222222",
+        "emoji": { "id": null, "name": "👍" }
+      },
+      {
+        "user_id": "3333333333",
+        "emoji": { "id": null, "name": "❤️" }
+      }
+    ]
+  }
+}
+```
+
+Implementation: `session_dispatch.erl:dispatch_reaction_add_many/2`
+
+---
+
+### MESSAGE_REACTION_REMOVE
+
+A reaction was removed from a message.
+
+**Example:**
+
+```json
+{
+  "op": 0,
+  "t": "MESSAGE_REACTION_REMOVE",
+  "s": 48,
+  "d": {
+    "user_id": "2222222222",
+    "channel_id": "9876543210",
+    "message_id": "1234567890",
+    "guild_id": "1111111111",
+    "emoji": {
+      "id": null,
+      "name": "👍"
+    }
+  }
+}
+```
+
+---
+
+## Guild Events
+
+### GUILD_CREATE
+
+Sent when joining a guild or during initial Ready sequence.
+
+**Example:**
+
+```json
+{
+  "op": 0,
+  "t": "GUILD_CREATE",
+  "s": 10,
+  "d": {
+    "id": "1111111111",
+    "name": "My Guild",
+    "owner_id": "2222222222",
+    "channels": [ /* array of channels */ ],
+    "members": [ /* array of members */ ],
+    "roles": [ /* array of roles */ ]
+  }
+}
+```
+
+---
+
+### GUILD_UPDATE
+
+Guild properties were updated.
+
+**Example:**
+
+```json
+{
+  "op": 0,
+  "t": "GUILD_UPDATE",
+  "s": 50,
+  "d": {
+    "id": "1111111111",
+    "name": "Updated Guild Name",
+    "icon": "new_icon_hash"
+  }
+}
+```
+
+---
+
+### GUILD_DELETE
+
+You left a guild or the guild became unavailable.
+
+**Example:**
+
+```json
+{
+  "op": 0,
+  "t": "GUILD_DELETE",
+  "s": 51,
+  "d": {
+    "id": "1111111111",
+    "unavailable": false
+  }
+}
+```
+
+**Fields:**
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `id` | snowflake | Guild ID |
+| `unavailable` | boolean | `true` if outage, `false` if kicked/left |
+
+---
+
+## Channel Events
+
+### CHANNEL_CREATE
+
+A channel was created.
+
+**Example:**
+
+```json
+{
+  "op": 0,
+  "t": "CHANNEL_CREATE",
+  "s": 52,
+  "d": {
+    "id": "9876543210",
+    "type": 0,
+    "guild_id": "1111111111",
+    "name": "new-channel",
+    "position": 1
+  }
+}
+```
+
+Implementation: `session_dispatch.erl:update_channels_map/3`
+
+---
+
+### CHANNEL_UPDATE
+
+A channel was updated.
+
+**Example:**
+
+```json
+{
+  "op": 0,
+  "t": "CHANNEL_UPDATE",
+  "s": 53,
+  "d": {
+    "id": "9876543210",
+    "name": "renamed-channel",
+    "topic": "New topic"
+  }
+}
+```
+
+---
+
+### CHANNEL_DELETE
+
+A channel was deleted.
+
+**Example:**
+
+```json
+{
+  "op": 0,
+  "t": "CHANNEL_DELETE",
+  "s": 54,
+  "d": {
+    "id": "9876543210",
+    "type": 0,
+    "guild_id": "1111111111"
+  }
+}
+```
+
+---
+
+## Member Events
+
+### GUILD_MEMBER_ADD
+
+A user joined a guild.
+
+**Example:**
+
+```json
+{
+  "op": 0,
+  "t": "GUILD_MEMBER_ADD",
+  "s": 55,
+  "d": {
+    "guild_id": "1111111111",
+    "user": {
+      "id": "4444444444",
+      "username": "newmember"
+    },
+    "roles": [],
+    "joined_at": "2026-03-04T12:00:00.000Z"
+  }
+}
+```
+
+---
+
+### GUILD_MEMBER_UPDATE
+
+A guild member was updated (roles, nickname, etc.).
+
+**Example:**
+
+```json
+{
+  "op": 0,
+  "t": "GUILD_MEMBER_UPDATE",
+  "s": 56,
+  "d": {
+    "guild_id": "1111111111",
+    "user": {
+      "id": "4444444444"
+    },
+    "roles": ["5555555555"],
+    "nick": "NewNickname"
+  }
+}
+```
+
+Implementation: `guild_presence.erl` (dispatches member updates on presence changes)
+
+---
+
+### GUILD_MEMBER_REMOVE
+
+A user left or was removed from a guild.
+
+**Example:**
+
+```json
+{
+  "op": 0,
+  "t": "GUILD_MEMBER_REMOVE",
+  "s": 57,
+  "d": {
+    "guild_id": "1111111111",
+    "user": {
+      "id": "4444444444"
+    }
+  }
+}
+```
+
+---
+
+## Voice Events
+
+### VOICE_STATE_UPDATE
+
+A user's voice state changed.
+
+**Example:**
+
+```json
+{
+  "op": 0,
+  "t": "VOICE_STATE_UPDATE",
+  "s": 58,
+  "d": {
+    "guild_id": "1111111111",
+    "channel_id": "9876543210",
+    "user_id": "2222222222",
+    "session_id": "voice_session_123",
+    "self_mute": false,
+    "self_deaf": false,
+    "mute": false,
+    "deaf": false
+  }
+}
+```
+
+---
+
+### VOICE_SERVER_UPDATE
+
+Voice server information for connecting.
+
+**Example:**
+
+```json
+{
+  "op": 0,
+  "t": "VOICE_SERVER_UPDATE",
+  "s": 59,
+  "d": {
+    "token": "voice_token_abc123",
+    "guild_id": "1111111111",
+    "endpoint": "voice.fluxer.example"
+  }
+}
+```
+
+---
+
+## Presence Events
+
+### PRESENCE_UPDATE
+
+A user's presence changed (status, activity, etc.).
+
+**Example:**
+
+```json
+{
+  "op": 0,
+  "t": "PRESENCE_UPDATE",
+  "s": 60,
+  "d": {
+    "user": {
+      "id": "2222222222"
+    },
+    "guild_id": "1111111111",
+    "status": "idle",
+    "activities": [],
+    "client_status": {
+      "desktop": "idle"
+    }
+  }
+}
+```
+
+### Presence Buffering
+
+The Gateway may buffer presence updates for users who are not:
+- In a guild channel
+- Friends (relationship type 1 or 3)
+- In a group DM with you
+
+Buffered presences are flushed when you add them as a friend.
+
+Implementation: `session_dispatch.erl:should_buffer_presence/3`
+
+---
+
+## Relationship Events
+
+### RELATIONSHIP_ADD
+
+A relationship was created (friend request, friend, blocked).
+
+**Example:**
+
+```json
+{
+  "op": 0,
+  "t": "RELATIONSHIP_ADD",
+  "s": 61,
+  "d": {
+    "id": "3333333333",
+    "type": 1,
+    "user": {
+      "id": "3333333333",
+      "username": "newfriend"
+    }
+  }
+}
+```
+
+**Relationship Types:**
+
+| Type | Description |
+|------|-------------|
+| 0 | None |
+| 1 | Friend |
+| 2 | Blocked |
+| 3 | Incoming friend request |
+| 4 | Outgoing friend request |
+
+---
+
+### RELATIONSHIP_UPDATE
+
+A relationship was updated.
+
+**Example:**
+
+```json
+{
+  "op": 0,
+  "t": "RELATIONSHIP_UPDATE",
+  "s": 62,
+  "d": {
+    "id": "3333333333",
+    "type": 1
+  }
+}
+```
+
+---
+
+### RELATIONSHIP_REMOVE
+
+A relationship was removed.
+
+**Example:**
+
+```json
+{
+  "op": 0,
+  "t": "RELATIONSHIP_REMOVE",
+  "s": 63,
+  "d": {
+    "id": "3333333333",
+    "type": 0
+  }
+}
+```
+
+---
+
+## Other Events
+
+### TYPING_START
+
+A user started typing.
+
+**Example:**
+
+```json
+{
+  "op": 0,
+  "t": "TYPING_START",
+  "s": 64,
+  "d": {
+    "channel_id": "9876543210",
+    "user_id": "2222222222",
+    "timestamp": 1709553600
+  }
+}
+```
+
+<Note>
+  You can filter out TYPING_START events by including `"TYPING_START"` in the `ignored_events` array during Identify.
+</Note>
+
+---
+
+### CHANNEL_RECIPIENT_ADD
+
+A user was added to a group DM.
+
+**Example:**
+
+```json
+{
+  "op": 0,
+  "t": "CHANNEL_RECIPIENT_ADD",
+  "s": 65,
+  "d": {
+    "channel_id": "9876543210",
+    "user": {
+      "id": "4444444444",
+      "username": "newuser"
+    }
+  }
+}
+```
+
+Implementation: `session_dispatch.erl:update_recipient_membership/3`
+
+---
+
+### CHANNEL_RECIPIENT_REMOVE
+
+A user was removed from a group DM.
+
+**Example:**
+
+```json
+{
+  "op": 0,
+  "t": "CHANNEL_RECIPIENT_REMOVE",
+  "s": 66,
+  "d": {
+    "channel_id": "9876543210",
+    "user": {
+      "id": "4444444444"
+    }
+  }
+}
+```
+
+---
+
+## Event Filtering
+
+You can filter unwanted events during Identify:
+
+```json
+{
+  "op": 2,
+  "d": {
+    "token": "...",
+    "properties": { /* ... */ },
+    "ignored_events": [
+      "TYPING_START",
+      "PRESENCE_UPDATE"
+    ]
+  }
+}
+```
+
+Filtered events will not be sent to your client, reducing bandwidth.
+
+Implementation: `session_dispatch.erl:should_ignore_event/2`
+
+---
+
+## Event Normalization
+
+Event names are normalized to uppercase. The Gateway accepts both:
+
+- Uppercase: `"MESSAGE_CREATE"`
+- Lowercase: `"message_create"`
+
+Both are converted to the atom `message_create` internally.
+
+Implementation: `event_atoms.erl:normalize/1`

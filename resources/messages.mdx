@@ -1,0 +1,479 @@
+---
+title: 'Message Resource'
+description: 'Message structure, types, and content'
+---
+
+# Message Resource
+
+Messages represent user-generated content in channels, including text, embeds, attachments, and reactions.
+
+## Message Object
+
+### Structure
+
+<ResponseField name="id" type="Snowflake" required>
+  Unique message identifier
+</ResponseField>
+
+<ResponseField name="channel_id" type="Snowflake" required>
+  Channel where the message was sent
+</ResponseField>
+
+<ResponseField name="author" type="User object">
+  User who sent the message (may be null for webhooks)
+</ResponseField>
+
+<ResponseField name="author_id" type="Snowflake | null">
+  ID of the message author
+</ResponseField>
+
+<ResponseField name="content" type="string | null">
+  Message text content (max 4000 characters)
+</ResponseField>
+
+<ResponseField name="timestamp" type="ISO8601 timestamp" required>
+  When the message was sent
+</ResponseField>
+
+<ResponseField name="edited_timestamp" type="ISO8601 timestamp | null">
+  When the message was last edited
+</ResponseField>
+
+<ResponseField name="type" type="integer" required>
+  Message type (see [Message Types](#message-types))
+</ResponseField>
+
+<ResponseField name="flags" type="integer" default="0">
+  Message flags bitfield (see [Message Flags](#message-flags))
+</ResponseField>
+
+<ResponseField name="mention_everyone" type="boolean" default="false">
+  Whether @everyone or @here was mentioned
+</ResponseField>
+
+<ResponseField name="mentions" type="array of User objects">
+  Users mentioned in the message
+</ResponseField>
+
+<ResponseField name="mention_roles" type="array of Snowflakes">
+  Roles mentioned in the message
+</ResponseField>
+
+<ResponseField name="mention_channels" type="array of Snowflakes">
+  Channels mentioned in the message
+</ResponseField>
+
+<ResponseField name="attachments" type="array of Attachment objects">
+  Attached files (see [Attachments](#attachments))
+</ResponseField>
+
+<ResponseField name="embeds" type="array of Embed objects">
+  Embedded content (see [Embeds](#embeds))
+</ResponseField>
+
+<ResponseField name="reactions" type="array of Reaction objects">
+  Reactions added to the message
+</ResponseField>
+
+<ResponseField name="pinned" type="boolean" default="false">
+  Whether the message is pinned
+</ResponseField>
+
+<ResponseField name="webhook_id" type="Snowflake | null">
+  Webhook ID if sent by a webhook
+</ResponseField>
+
+<ResponseField name="webhook_name" type="string | null">
+  Webhook display name
+</ResponseField>
+
+<ResponseField name="webhook_avatar_hash" type="string | null">
+  Webhook avatar hash
+</ResponseField>
+
+<ResponseField name="message_reference" type="object | null">
+  Reference to replied message (see [Message Reference](#message-reference))
+</ResponseField>
+
+<ResponseField name="sticker_items" type="array of objects">
+  Stickers attached to the message
+</ResponseField>
+
+<ResponseField name="version" type="integer" required>
+  Version for optimistic concurrency control
+</ResponseField>
+
+### Example Message
+
+```json
+{
+  "id": "555666777888999000",
+  "channel_id": "444555666777888999",
+  "author": {
+    "id": "123456789012345678",
+    "username": "fluxeruser",
+    "discriminator": 1234,
+    "avatar_hash": "a1b2c3d4e5f6"
+  },
+  "author_id": "123456789012345678",
+  "content": "Hello, @fluxerfriend! Check out this cool feature.",
+  "timestamp": "2026-03-04T12:00:00.000Z",
+  "edited_timestamp": null,
+  "type": 0,
+  "flags": 0,
+  "mention_everyone": false,
+  "mentions": [
+    {
+      "id": "234567890123456789",
+      "username": "fluxerfriend"
+    }
+  ],
+  "mention_roles": [],
+  "mention_channels": [],
+  "attachments": [],
+  "embeds": [],
+  "reactions": [],
+  "pinned": false,
+  "version": 1
+}
+```
+
+## Message Types
+
+<ParamField name="DEFAULT" type="0">
+  Regular user message
+</ParamField>
+
+<ParamField name="RECIPIENT_ADD" type="1">
+  User added to group DM
+</ParamField>
+
+<ParamField name="RECIPIENT_REMOVE" type="2">
+  User removed from group DM
+</ParamField>
+
+<ParamField name="CALL" type="3">
+  Voice/video call message
+</ParamField>
+
+<ParamField name="CHANNEL_NAME_CHANGE" type="4">
+  Channel name changed
+</ParamField>
+
+<ParamField name="CHANNEL_ICON_CHANGE" type="5">
+  Channel icon changed
+</ParamField>
+
+<ParamField name="CHANNEL_PINNED_MESSAGE" type="6">
+  Message pinned notification
+</ParamField>
+
+<ParamField name="USER_JOIN" type="7">
+  User joined guild (system message)
+</ParamField>
+
+<ParamField name="REPLY" type="19">
+  Reply to another message
+</ParamField>
+
+<ParamField name="CLIENT_SYSTEM" type="99">
+  Client-side system message
+</ParamField>
+
+## Message Flags
+
+<ParamField name="SUPPRESS_EMBEDS" type="1 << 2">
+  Do not include embeds when serializing
+</ParamField>
+
+<ParamField name="SUPPRESS_NOTIFICATIONS" type="1 << 12">
+  Message will not trigger notifications
+</ParamField>
+
+<ParamField name="VOICE_MESSAGE" type="1 << 13">
+  Message is a voice message
+</ParamField>
+
+<ParamField name="COMPACT_ATTACHMENTS" type="1 << 17">
+  Display attachments in compact format
+</ParamField>
+
+## Attachments
+
+Attachments represent uploaded files.
+
+### Structure
+
+<ResponseField name="id" type="Snowflake" required>
+  Attachment identifier
+</ResponseField>
+
+<ResponseField name="filename" type="string" required>
+  Original filename
+</ResponseField>
+
+<ResponseField name="size" type="integer" required>
+  File size in bytes
+</ResponseField>
+
+<ResponseField name="url" type="string" required>
+  CDN URL for the file
+</ResponseField>
+
+<ResponseField name="proxy_url" type="string" required>
+  Proxied URL for the file
+</ResponseField>
+
+<ResponseField name="title" type="string | null">
+  Custom attachment title
+</ResponseField>
+
+<ResponseField name="description" type="string | null">
+  Custom attachment description
+</ResponseField>
+
+<ResponseField name="content_type" type="string" required>
+  MIME type of the file
+</ResponseField>
+
+<ResponseField name="width" type="integer | null">
+  Image/video width in pixels
+</ResponseField>
+
+<ResponseField name="height" type="integer | null">
+  Image/video height in pixels
+</ResponseField>
+
+<ResponseField name="duration" type="number | null">
+  Audio/video duration in seconds
+</ResponseField>
+
+<ResponseField name="waveform" type="string | null">
+  Base64 encoded waveform data for audio
+</ResponseField>
+
+<ResponseField name="flags" type="integer" default="0">
+  Attachment flags (see [Attachment Flags](#attachment-flags))
+</ResponseField>
+
+### Attachment Flags
+
+<ParamField name="IS_SPOILER" type="1 << 3">
+  Attachment is marked as spoiler
+</ParamField>
+
+<ParamField name="CONTAINS_EXPLICIT_MEDIA" type="1 << 4">
+  Contains explicit content
+</ParamField>
+
+<ParamField name="IS_ANIMATED" type="1 << 5">
+  Attachment is animated (GIF, APNG)
+</ParamField>
+
+## Embeds
+
+Embeds are rich content blocks with structured information.
+
+### Structure
+
+<ResponseField name="type" type="string | null">
+  Embed type: `rich`, `image`, `video`, `article`, etc.
+</ResponseField>
+
+<ResponseField name="title" type="string | null">
+  Embed title (max 256 characters)
+</ResponseField>
+
+<ResponseField name="description" type="string | null">
+  Embed description (max 4096 characters)
+</ResponseField>
+
+<ResponseField name="url" type="string | null">
+  URL of the embed
+</ResponseField>
+
+<ResponseField name="timestamp" type="ISO8601 timestamp | null">
+  Timestamp displayed in the footer
+</ResponseField>
+
+<ResponseField name="color" type="integer | null">
+  RGB color code
+</ResponseField>
+
+<ResponseField name="footer" type="object | null">
+  Footer information with `text` and `icon_url`
+</ResponseField>
+
+<ResponseField name="image" type="object | null">
+  Image with `url`, `width`, and `height`
+</ResponseField>
+
+<ResponseField name="thumbnail" type="object | null">
+  Thumbnail with `url`, `width`, and `height`
+</ResponseField>
+
+<ResponseField name="video" type="object | null">
+  Video with `url`, `width`, and `height`
+</ResponseField>
+
+<ResponseField name="provider" type="object | null">
+  Provider with `name` and `url`
+</ResponseField>
+
+<ResponseField name="author" type="object | null">
+  Author with `name`, `url`, and `icon_url`
+</ResponseField>
+
+<ResponseField name="fields" type="array of objects">
+  Field objects with `name`, `value`, and `inline`
+</ResponseField>
+
+### Example Embed
+
+```json
+{
+  "type": "rich",
+  "title": "Embed Title",
+  "description": "This is the embed description",
+  "url": "https://fluxer.chat",
+  "color": 5793266,
+  "timestamp": "2026-03-04T12:00:00.000Z",
+  "footer": {
+    "text": "Footer text",
+    "icon_url": "https://cdn.fluxer.chat/icons/icon.png"
+  },
+  "author": {
+    "name": "Author Name",
+    "url": "https://fluxer.chat",
+    "icon_url": "https://cdn.fluxer.chat/avatars/avatar.png"
+  },
+  "fields": [
+    {
+      "name": "Field 1",
+      "value": "Value 1",
+      "inline": true
+    },
+    {
+      "name": "Field 2",
+      "value": "Value 2",
+      "inline": true
+    }
+  ]
+}
+```
+
+## Message Reference
+
+Message references are used for replies and forwards.
+
+<ResponseField name="message_id" type="Snowflake">
+  ID of the referenced message
+</ResponseField>
+
+<ResponseField name="channel_id" type="Snowflake">
+  ID of the channel containing the message
+</ResponseField>
+
+<ResponseField name="guild_id" type="Snowflake | null">
+  ID of the guild (null for DMs)
+</ResponseField>
+
+<ResponseField name="type" type="integer" default="0">
+  Reference type: 0 (reply), 1 (forward)
+</ResponseField>
+
+## Endpoints
+
+### Send Message
+
+```http
+POST /api/v1/channels/{channel_id}/messages
+```
+
+Send a message to a channel.
+
+<ParamField body="content" type="string">
+  Message content (max 4000 characters)
+</ParamField>
+
+<ParamField body="embeds" type="array">
+  Array of embed objects (max 10)
+</ParamField>
+
+<ParamField body="message_reference" type="object">
+  Message reference for replies
+</ParamField>
+
+<ParamField body="sticker_ids" type="array">
+  Array of sticker IDs to send (max 3)
+</ParamField>
+
+<ParamField body="flags" type="integer">
+  Message flags
+</ParamField>
+
+### Get Message
+
+```http
+GET /api/v1/channels/{channel_id}/messages/{message_id}
+```
+
+Retrieve a specific message.
+
+### Edit Message
+
+```http
+PATCH /api/v1/channels/{channel_id}/messages/{message_id}
+```
+
+Edit a message. Can only edit your own messages.
+
+<ParamField body="content" type="string">
+  New message content
+</ParamField>
+
+<ParamField body="embeds" type="array">
+  New embed array
+</ParamField>
+
+<ParamField body="flags" type="integer">
+  New message flags
+</ParamField>
+
+### Delete Message
+
+```http
+DELETE /api/v1/channels/{channel_id}/messages/{message_id}
+```
+
+Delete a message. Requires `MANAGE_MESSAGES` permission or message ownership.
+
+### Add Reaction
+
+```http
+PUT /api/v1/channels/{channel_id}/messages/{message_id}/reactions/{emoji}/@me
+```
+
+Add a reaction to a message.
+
+### Remove Reaction
+
+```http
+DELETE /api/v1/channels/{channel_id}/messages/{message_id}/reactions/{emoji}/@me
+```
+
+Remove your reaction from a message.
+
+### Get Reactions
+
+```http
+GET /api/v1/channels/{channel_id}/messages/{message_id}/reactions/{emoji}
+```
+
+Get users who reacted with a specific emoji.
+
+## Related Resources
+
+- [Channels](/resources/channels) - Where messages are sent
+- [Users](/resources/users) - Message authors
+- [Webhooks](/resources/webhooks) - Automated messages

@@ -1,0 +1,478 @@
+---
+title: livekitctl
+description: CLI tool for bootstrapping self-hosted LiveKit infrastructure for Fluxer voice and video
+---
+
+## Overview
+
+livekitctl is a purpose-built CLI tool that automates the installation and configuration of a complete LiveKit media server stack for Fluxer's real-time voice and video communication.
+
+<Note>
+  livekitctl is designed for production deployments on Linux servers and handles TLS certificate provisioning, firewall configuration, and service orchestration automatically.
+</Note>
+
+## Stack Components
+
+The tool deploys and configures:
+
+<CardGroup cols={2}>
+  <Card title="LiveKit" icon="video">
+    WebRTC Selective Forwarding Unit (SFU) for scalable voice and video
+  </Card>
+  <Card title="Caddy" icon="shield-halved">
+    Reverse proxy with automatic TLS certificate management (built with L4 module)
+  </Card>
+  <Card title="coturn" icon="network-wired">
+    TURN/STUN server for NAT traversal and firewall penetration
+  </Card>
+  <Card title="KV Store" icon="database">
+    Redis-compatible key-value store for LiveKit state management
+  </Card>
+</CardGroup>
+
+## Installation
+
+Install livekitctl on your Linux server:
+
+```bash
+curl -fsSL https://fluxer.app/get/livekitctl | sudo bash
+```
+
+The installer:
+- Downloads the appropriate binary for your architecture
+- Installs to `/usr/local/bin/livekitctl`
+- Sets executable permissions
+- Verifies installation with version check
+
+## Prerequisites
+
+<Steps>
+  <Step title="Linux Server">
+    Supported distributions:
+    - Debian/Ubuntu
+    - RHEL/CentOS/Rocky/Alma
+    - Arch Linux
+  </Step>
+  
+  <Step title="Root Access">
+    Bootstrap requires root privileges for:
+    - systemd service installation
+    - Firewall configuration (optional)
+    - Binary installation to `/opt/livekit`
+  </Step>
+  
+  <Step title="DNS Configuration">
+    Configure A/AAAA records pointing to your server's public IP:
+    
+    ```dns
+    A    livekit.example.com  →  203.0.113.10
+    A    turn.example.com     →  203.0.113.10
+    AAAA livekit.example.com  →  2001:db8::1
+    AAAA turn.example.com     →  2001:db8::1
+    ```
+    
+    <Warning>
+      DNS records must propagate before bootstrap runs. The tool waits up to 15 minutes for DNS to resolve.
+    </Warning>
+  </Step>
+</Steps>
+
+## Commands
+
+### bootstrap
+
+Install and configure the complete LiveKit stack.
+
+<CodeGroup>
+```bash Basic
+livekitctl bootstrap \
+  --livekit-domain livekit.example.com \
+  --turn-domain turn.example.com \
+  --email admin@example.com
+```
+
+```bash With Webhooks
+livekitctl bootstrap \
+  --livekit-domain livekit.example.com \
+  --turn-domain turn.example.com \
+  --email admin@example.com \
+  --webhook-url https://api.fluxer.app/webhooks/livekit \
+  --webhook-url https://analytics.example.com/events
+```
+
+```bash Advanced
+livekitctl bootstrap \
+  --livekit-domain livekit.example.com \
+  --turn-domain turn.example.com \
+  --email admin@example.com \
+  --livekit-version v1.9.11 \
+  --caddy-version v2.10.2 \
+  --firewall \
+  --kv-port-auto \
+  --dns-timeout 1800 \
+  --print-secrets
+```
+</CodeGroup>
+
+#### Required Flags
+
+<ParamField path="--livekit-domain" type="string" required>
+  Fully qualified domain name for LiveKit WebSocket/HTTP connections. Must have valid DNS A/AAAA records.
+</ParamField>
+
+<ParamField path="--turn-domain" type="string" required>
+  Fully qualified domain name for TURN relay server. Should be different from LiveKit domain.
+</ParamField>
+
+<ParamField path="--email" type="string" required>
+  Email address for ACME TLS certificate registration (Let's Encrypt notifications).
+</ParamField>
+
+#### Optional Flags
+
+<ParamField path="--livekit-version" type="string" default="v1.9.11">
+  LiveKit server version to install. See [LiveKit releases](https://github.com/livekit/livekit/releases).
+</ParamField>
+
+<ParamField path="--caddy-version" type="string" default="v2.10.2">
+  Caddy version to build with xcaddy.
+</ParamField>
+
+<ParamField path="--caddy-l4-version" type="string" default="master">
+  Caddy Layer 4 module version for TCP/UDP proxying.
+</ParamField>
+
+<ParamField path="--xcaddy-version" type="string" default="v0.4.5">
+  xcaddy build tool version.
+</ParamField>
+
+<ParamField path="--install-dir" type="string" default="/opt/livekit">
+  Custom installation directory for LiveKit binaries.
+</ParamField>
+
+<ParamField path="--firewall" type="boolean">
+  Automatically configure detected firewall (ufw, firewalld, or iptables) to allow required ports.
+</ParamField>
+
+<ParamField path="--kv-port" type="number" default="6379">
+  Port for the KV store (Redis-compatible). Binds to localhost only.
+</ParamField>
+
+<ParamField path="--kv-port-auto" type="boolean">
+  Automatically select an available port from 6379-6382.
+</ParamField>
+
+<ParamField path="--webhook-url" type="string">
+  LiveKit webhook URL for room events. Can be specified multiple times.
+</ParamField>
+
+<ParamField path="--webhook-urls-file" type="string">
+  File containing webhook URLs (one per line).
+</ParamField>
+
+<ParamField path="--allow-http-webhooks" type="boolean">
+  Allow insecure HTTP webhook URLs (not recommended for production).
+</ParamField>
+
+<ParamField path="--dns-timeout" type="number" default="900">
+  Maximum seconds to wait for DNS propagation before failing.
+</ParamField>
+
+<ParamField path="--dns-interval" type="number" default="10">
+  Seconds between DNS propagation checks.
+</ParamField>
+
+<ParamField path="--print-secrets" type="boolean">
+  Print generated API keys and secrets as JSON to stdout after bootstrap.
+</ParamField>
+
+### status
+
+Display systemd service status for all managed services.
+
+```bash
+livekitctl status
+```
+
+<Frame>
+  <img src="" alt="livekitctl status output" />
+</Frame>
+
+Shows:
+- Service name and unit file
+- Active/inactive state
+- Running/failed status
+- Memory and CPU usage
+- Recent log entries
+
+### logs
+
+View systemd journal logs for a specific service.
+
+```bash
+# View LiveKit logs (last 200 lines)
+livekitctl logs --service livekit.service
+
+# View more lines
+livekitctl logs --service livekit.service --lines 1000
+
+# View Caddy logs
+livekitctl logs --service caddy.service --lines 500
+```
+
+<ParamField path="--service" type="string" required>
+  systemd unit name:
+  - `livekit-kv.service` - KV store
+  - `livekit-coturn.service` - TURN server
+  - `livekit.service` - LiveKit SFU
+  - `caddy.service` - Reverse proxy
+</ParamField>
+
+<ParamField path="--lines" type="number" default="200">
+  Number of log lines to display.
+</ParamField>
+
+### restart
+
+Restart one or more services.
+
+```bash
+# Restart all services
+livekitctl restart
+
+# Restart specific service
+livekitctl restart livekit.service
+
+# Restart multiple services
+livekitctl restart caddy.service livekit.service
+```
+
+<Info>
+  Restart order is automatically determined based on service dependencies. The KV store starts first, followed by coturn, LiveKit, and finally Caddy.
+</Info>
+
+### webhook
+
+Manage LiveKit webhook URLs for room events.
+
+<CodeGroup>
+```bash List Webhooks
+livekitctl webhook list
+```
+
+```bash Add Webhook
+livekitctl webhook add https://api.fluxer.app/webhooks/livekit
+```
+
+```bash Remove Webhook
+livekitctl webhook remove https://api.fluxer.app/webhooks/livekit
+```
+
+```bash Replace All Webhooks
+livekitctl webhook set \
+  --url https://api.fluxer.app/webhooks/livekit \
+  --url https://analytics.example.com/events
+
+# Or from file
+livekitctl webhook set --file /path/to/webhook-urls.txt
+```
+</CodeGroup>
+
+<Warning>
+  Webhook changes automatically restart the LiveKit service to apply the new configuration.
+</Warning>
+
+## Port Configuration
+
+Default port allocations:
+
+| Port | Protocol | Service | Firewall |
+|------|----------|---------|----------|
+| 7880 | TCP | LiveKit HTTP (internal, proxied by Caddy) | ❌ |
+| 7881 | TCP | LiveKit RTC signaling | ✅ |
+| 50000-60000 | UDP | LiveKit RTC media | ✅ |
+| 3478 | UDP | TURN/STUN listen | ✅ |
+| 40000-49999 | UDP | TURN relay ports | ✅ |
+| 6379 | TCP | KV store (localhost only) | ❌ |
+| 80 | TCP | Caddy HTTP (ACME challenge) | ✅ |
+| 443 | TCP | Caddy HTTPS | ✅ |
+
+<Tip>
+  If using the `--firewall` flag, livekitctl automatically configures your firewall to allow required ports.
+</Tip>
+
+## State and Configuration Files
+
+livekitctl stores state and configuration in `/etc/livekit/`:
+
+```bash
+/etc/livekit/
+├── livekitctl-state.json      # Bootstrap state and metadata
+├── secrets.json               # API keys, secrets (chmod 600)
+├── livekit.yaml               # LiveKit server configuration
+├── caddy.json                 # Caddy reverse proxy config
+└── coturn.conf                # TURN server configuration
+
+/opt/livekit/
+└── bin/
+    └── livekit-server         # LiveKit binary
+```
+
+### Secrets File Format
+
+The `secrets.json` file contains:
+
+```json
+{
+  "api_key": "APIxxxxxxxxx",
+  "api_secret": "secret-key-here",
+  "turn_shared_secret": "turn-auth-secret"
+}
+```
+
+<Warning>
+  Keep `secrets.json` secure! It contains credentials for LiveKit API access and TURN authentication.
+</Warning>
+
+## Global Flags
+
+<ParamField path="--state" type="string" default="/etc/livekit/livekitctl-state.json">
+  Path to state file. Use a custom path for multiple LiveKit deployments on the same server.
+</ParamField>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="DNS propagation timeout">
+    **Problem**: Bootstrap fails with "DNS records not found"
+    
+    **Solution**:
+    1. Verify DNS records with `dig`:
+       ```bash
+       dig +short livekit.example.com
+       dig +short turn.example.com
+       ```
+    2. Increase timeout:
+       ```bash
+       livekitctl bootstrap --dns-timeout 3600 ...
+       ```
+    3. Wait for global DNS propagation (can take hours)
+  </Accordion>
+  
+  <Accordion title="Port already in use">
+    **Problem**: "bind: address already in use"
+    
+    **Solution**:
+    1. Check what's using the port:
+       ```bash
+       sudo lsof -i :6379
+       sudo ss -tulpn | grep 6379
+       ```
+    2. Use auto port selection:
+       ```bash
+       livekitctl bootstrap --kv-port-auto ...
+       ```
+    3. Specify custom port:
+       ```bash
+       livekitctl bootstrap --kv-port 6380 ...
+       ```
+  </Accordion>
+  
+  <Accordion title="TLS certificate failure">
+    **Problem**: Caddy fails to obtain TLS certificate
+    
+    **Solution**:
+    1. Verify DNS points to server:
+       ```bash
+       curl -I http://livekit.example.com
+       ```
+    2. Check firewall allows port 80:
+       ```bash
+       sudo ufw status
+       sudo firewall-cmd --list-all
+       ```
+    3. Review Caddy logs:
+       ```bash
+       livekitctl logs --service caddy.service --lines 500
+       ```
+  </Accordion>
+  
+  <Accordion title="Service won't start">
+    **Problem**: Service remains inactive after restart
+    
+    **Solution**:
+    1. Check service status:
+       ```bash
+       sudo systemctl status livekit.service
+       ```
+    2. View full logs:
+       ```bash
+       sudo journalctl -u livekit.service -n 100 --no-pager
+       ```
+    3. Verify configuration:
+       ```bash
+       cat /etc/livekit/livekit.yaml
+       ```
+    4. Test binary manually:
+       ```bash
+       /opt/livekit/bin/livekit-server --config /etc/livekit/livekit.yaml
+       ```
+  </Accordion>
+</AccordionGroup>
+
+## Best Practices
+
+<CardGroup cols={2}>
+  <Card title="Use Separate Domains" icon="globe">
+    Keep LiveKit and TURN on different subdomains for better routing and debugging.
+    
+    ✅ `livekit.fluxer.app` + `turn.fluxer.app`
+    
+    ❌ `livekit.fluxer.app` for both
+  </Card>
+  
+  <Card title="Monitor Webhooks" icon="webhook">
+    Configure webhooks to track room events, participant joins/leaves, and detect issues.
+  </Card>
+  
+  <Card title="Regular Updates" icon="arrow-up-from-bracket">
+    Keep LiveKit and Caddy updated for security patches and performance improvements.
+    
+    ```bash
+    livekitctl bootstrap \
+      --livekit-version v1.10.0 \
+      ... # other flags
+    ```
+  </Card>
+  
+  <Card title="Backup Secrets" icon="key">
+    Store `/etc/livekit/secrets.json` in a secure location (password manager, vault).
+  </Card>
+</CardGroup>
+
+## Integration with Fluxer
+
+After bootstrap, configure Fluxer to use your LiveKit server:
+
+```json config/config.json
+{
+  "livekit": {
+    "url": "wss://livekit.example.com",
+    "apiKey": "APIxxxxxxxxx",
+    "apiSecret": "secret-from-secrets-json"
+  }
+}
+```
+
+The LiveKit server will:
+- Accept WebRTC connections from Fluxer clients
+- Send room events to configured webhook URLs
+- Handle voice/video routing with automatic quality adaptation
+- Provide TURN relay for clients behind restrictive NAT
+
+## See Also
+
+- [LiveKit Documentation](https://docs.livekit.io/)
+- [Caddy Documentation](https://caddyserver.com/docs/)
+- [coturn Configuration](https://github.com/coturn/coturn)
+- [Monitoring](/devops/monitoring) - Track LiveKit metrics with SigNoz

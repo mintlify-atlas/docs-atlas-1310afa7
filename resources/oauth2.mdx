@@ -1,0 +1,408 @@
+---
+title: 'OAuth2 Resource'
+description: 'OAuth2 applications and authorization'
+---
+
+# OAuth2 Resource
+
+OAuth2 allows third-party applications to access Fluxer user data and perform actions on their behalf.
+
+## Application Object
+
+### Structure
+
+<ResponseField name="id" type="Snowflake" required>
+  Unique application identifier
+</ResponseField>
+
+<ResponseField name="name" type="string" required>
+  Application name (1-100 characters)
+</ResponseField>
+
+<ResponseField name="icon_hash" type="string | null">
+  Hash of the application's icon
+</ResponseField>
+
+<ResponseField name="description" type="string | null">
+  Application description (max 400 characters)
+</ResponseField>
+
+<ResponseField name="owner" type="User object">
+  User who owns the application
+</ResponseField>
+
+<ResponseField name="owner_id" type="Snowflake" required>
+  ID of the owner user
+</ResponseField>
+
+<ResponseField name="bot_user_id" type="Snowflake | null">
+  User ID of the application's bot (if it has one)
+</ResponseField>
+
+<ResponseField name="bot_public" type="boolean" default="true">
+  Whether the bot can be added by anyone
+</ResponseField>
+
+<ResponseField name="bot_require_code_grant" type="boolean" default="false">
+  Whether the bot requires OAuth2 code grant
+</ResponseField>
+
+<ResponseField name="terms_of_service_url" type="string | null">
+  URL to terms of service
+</ResponseField>
+
+<ResponseField name="privacy_policy_url" type="string | null">
+  URL to privacy policy
+</ResponseField>
+
+<ResponseField name="redirect_uris" type="array of strings">
+  OAuth2 redirect URIs
+</ResponseField>
+
+<ResponseField name="client_secret" type="string">
+  OAuth2 client secret (only shown to owner)
+</ResponseField>
+
+<ResponseField name="verify_key" type="string | null">
+  Verification key for interactions
+</ResponseField>
+
+<ResponseField name="version" type="integer" required>
+  Version for optimistic concurrency control
+</ResponseField>
+
+### Example Application
+
+```json
+{
+  "id": "777888999000111222",
+  "name": "My Fluxer App",
+  "icon_hash": "app_icon_hash",
+  "description": "An awesome Fluxer integration",
+  "owner": {
+    "id": "123456789012345678",
+    "username": "developer",
+    "discriminator": 1234
+  },
+  "owner_id": "123456789012345678",
+  "bot_user_id": "888999000111222333",
+  "bot_public": true,
+  "bot_require_code_grant": false,
+  "terms_of_service_url": "https://example.com/terms",
+  "privacy_policy_url": "https://example.com/privacy",
+  "redirect_uris": [
+    "https://example.com/oauth/callback"
+  ],
+  "version": 1
+}
+```
+
+## OAuth2 Scopes
+
+Scopes define what permissions an application requests from users.
+
+<Expandable title="Available Scopes">
+  <ParamField name="identify" type="string">
+    Read basic user information (id, username, avatar)
+  </ParamField>
+
+  <ParamField name="email" type="string">
+    Read user's email address (requires `identify`)
+  </ParamField>
+
+  <ParamField name="guilds" type="string">
+    Read user's guild list
+  </ParamField>
+
+  <ParamField name="guilds.join" type="string">
+    Add user to guilds (requires bot)
+  </ParamField>
+
+  <ParamField name="guilds.members.read" type="string">
+    Read guild member information
+  </ParamField>
+
+  <ParamField name="connections" type="string">
+    Read user's connected accounts
+  </ParamField>
+
+  <ParamField name="messages.read" type="string">
+    Read user's messages
+  </ParamField>
+
+  <ParamField name="relationships.read" type="string">
+    Read user's friend list
+  </ParamField>
+
+  <ParamField name="bot" type="string">
+    Add a bot to guilds
+  </ParamField>
+
+  <ParamField name="webhook.incoming" type="string">
+    Create incoming webhooks
+  </ParamField>
+</Expandable>
+
+## Authorization Flow
+
+### 1. Authorization Request
+
+Direct users to the authorization URL:
+
+```
+https://fluxer.chat/oauth2/authorize?client_id={client_id}&redirect_uri={redirect_uri}&response_type=code&scope={scopes}
+```
+
+<ParamField query="client_id" type="Snowflake" required>
+  Your application's client ID
+</ParamField>
+
+<ParamField query="redirect_uri" type="string" required>
+  One of your registered redirect URIs
+</ParamField>
+
+<ParamField query="response_type" type="string" required>
+  Must be `code` for authorization code grant
+</ParamField>
+
+<ParamField query="scope" type="string" required>
+  Space-separated list of scopes
+</ParamField>
+
+<ParamField query="state" type="string">
+  CSRF protection token (highly recommended)
+</ParamField>
+
+<ParamField query="prompt" type="string">
+  `none` or `consent` - controls consent screen display
+</ParamField>
+
+### 2. User Authorization
+
+User sees a consent screen and approves or denies the request.
+
+### 3. Callback
+
+Fluxer redirects back to your redirect URI:
+
+```
+https://example.com/callback?code={auth_code}&state={state}
+```
+
+### 4. Token Exchange
+
+Exchange the authorization code for an access token:
+
+```http
+POST /api/v1/oauth2/token
+Content-Type: application/x-www-form-urlencoded
+
+client_id={client_id}&client_secret={client_secret}&grant_type=authorization_code&code={auth_code}&redirect_uri={redirect_uri}
+```
+
+**Response:**
+
+```json
+{
+  "access_token": "access_token_here",
+  "token_type": "Bearer",
+  "expires_in": 604800,
+  "refresh_token": "refresh_token_here",
+  "scope": "identify email guilds"
+}
+```
+
+### 5. Using Access Tokens
+
+Include the access token in API requests:
+
+```http
+GET /api/v1/users/@me
+Authorization: Bearer {access_token}
+```
+
+## Token Types
+
+### Access Token
+
+<ResponseField name="access_token" type="string" required>
+  Bearer token for API requests
+</ResponseField>
+
+<ResponseField name="token_type" type="string" required>
+  Always "Bearer"
+</ResponseField>
+
+<ResponseField name="expires_in" type="integer" required>
+  Seconds until token expires (typically 7 days)
+</ResponseField>
+
+<ResponseField name="scope" type="string" required>
+  Space-separated granted scopes
+</ResponseField>
+
+### Refresh Token
+
+<ResponseField name="refresh_token" type="string" required>
+  Token for refreshing the access token
+</ResponseField>
+
+Refresh tokens:
+- Do not expire (until revoked)
+- Can only be used once
+- Return a new access token and refresh token
+
+## Refreshing Tokens
+
+When an access token expires, use the refresh token:
+
+```http
+POST /api/v1/oauth2/token
+Content-Type: application/x-www-form-urlencoded
+
+client_id={client_id}&client_secret={client_secret}&grant_type=refresh_token&refresh_token={refresh_token}
+```
+
+**Response:**
+
+```json
+{
+  "access_token": "new_access_token",
+  "token_type": "Bearer",
+  "expires_in": 604800,
+  "refresh_token": "new_refresh_token",
+  "scope": "identify email guilds"
+}
+```
+
+## Revoking Tokens
+
+Revoke an access token or refresh token:
+
+```http
+POST /api/v1/oauth2/token/revoke
+Content-Type: application/x-www-form-urlencoded
+
+token={token}
+```
+
+## Client Credentials
+
+For bot-only applications, use client credentials grant:
+
+```http
+POST /api/v1/oauth2/token
+Content-Type: application/x-www-form-urlencoded
+
+client_id={client_id}&client_secret={client_secret}&grant_type=client_credentials&scope=bot
+```
+
+## Endpoints
+
+### Create Application
+
+```http
+POST /api/v1/applications
+```
+
+Create a new OAuth2 application.
+
+<ParamField body="name" type="string" required>
+  Application name (1-100 characters)
+</ParamField>
+
+### Get Application
+
+```http
+GET /api/v1/applications/{application_id}
+```
+
+Retrieve application information.
+
+### Get Current Application
+
+```http
+GET /api/v1/oauth2/applications/@me
+```
+
+Get the current application (using bot token).
+
+### Modify Application
+
+```http
+PATCH /api/v1/applications/{application_id}
+```
+
+Update application settings.
+
+<ParamField body="name" type="string">
+  New name
+</ParamField>
+
+<ParamField body="description" type="string | null">
+  New description
+</ParamField>
+
+<ParamField body="icon" type="string | null">
+  Base64 encoded icon
+</ParamField>
+
+<ParamField body="redirect_uris" type="array of strings">
+  OAuth2 redirect URIs
+</ParamField>
+
+<ParamField body="terms_of_service_url" type="string | null">
+  Terms of service URL
+</ParamField>
+
+<ParamField body="privacy_policy_url" type="string | null">
+  Privacy policy URL
+</ParamField>
+
+### Delete Application
+
+```http
+DELETE /api/v1/applications/{application_id}
+```
+
+Delete the application and revoke all tokens.
+
+### Reset Client Secret
+
+```http
+POST /api/v1/applications/{application_id}/reset-secret
+```
+
+Generate a new client secret (invalidates the old one).
+
+### Get Authorized Applications
+
+```http
+GET /api/v1/oauth2/authorizations
+```
+
+Get applications the current user has authorized.
+
+### Revoke Authorization
+
+```http
+DELETE /api/v1/oauth2/authorizations/{application_id}
+```
+
+Revoke authorization for an application.
+
+## Best Practices
+
+1. **Never expose client secrets** - Keep them server-side only
+2. **Use state parameter** - Prevent CSRF attacks
+3. **Request minimum scopes** - Only ask for what you need
+4. **Handle token expiration** - Implement refresh token flow
+5. **Secure redirect URIs** - Use HTTPS and validate URIs
+6. **Store tokens securely** - Encrypt tokens in your database
+7. **Implement token revocation** - Allow users to disconnect
+
+## Related Resources
+
+- [Users](/resources/users) - User data accessible via OAuth2
+- [Guilds](/resources/guilds) - Guild information
+- [Webhooks](/resources/webhooks) - Webhook creation scope

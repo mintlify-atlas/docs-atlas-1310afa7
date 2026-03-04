@@ -1,0 +1,609 @@
+---
+title: System Architecture
+description: Understanding Fluxer's components, deployment modes, and design principles
+icon: diagram-project
+---
+
+Fluxer is designed as a modular platform that can run as a single monolith or scale to a distributed microservices architecture. This guide explains the system components and how they interact.
+
+## Deployment Modes
+
+Fluxer supports two deployment architectures:
+
+<Tabs>
+  <Tab title="Monolith (Recommended)">
+    All services run in a single process (`fluxer_server`). This is the default and recommended approach for most deployments.
+    
+    **Advantages:**
+    - Simple deployment and operations
+    - Lower resource overhead
+    - No network latency between components
+    - Easier debugging and tracing
+    
+    **Best for:**
+    - Small to medium communities (< 10,000 users)
+    - Single-region deployments
+    - Development and testing
+    
+    **Docker Image:**
+    ```bash
+    ghcr.io/fluxerapp/fluxer-server:stable
+    ```
+  </Tab>
+  
+  <Tab title="Microservices">
+    Services run as independent processes that communicate via HTTP and NATS.
+    
+    **Advantages:**
+    - Independent scaling of components
+    - Geographic distribution
+    - Fault isolation
+    - Language diversity (Node.js + Erlang)
+    
+    **Best for:**
+    - Large-scale deployments (> 10,000 concurrent users)
+    - Multi-region setups
+    - High-availability requirements
+    
+    **Required Configuration:**
+    ```json
+    {
+      "instance": {
+        "deployment_mode": "microservices"
+      }
+    }
+    ```
+  </Tab>
+</Tabs>
+
+## Core Components
+
+### HTTP Services (Node.js + Hono)
+
+All HTTP-based services are built with TypeScript, Node.js, and the Hono web framework.
+
+<AccordionGroup>
+  <Accordion title="API Server" icon="server">
+    **Package:** `fluxer_api`  
+    **Purpose:** REST API for all application logic
+    
+    Handles:
+    - User authentication and registration
+    - Guild (community) and channel management
+    - Message creation and history
+    - File uploads and CDN operations
+    - Search indexing
+    - Admin operations
+    
+    **Endpoints:**
+    - `/api/v1/*` - Public REST API
+    - `/_health` - Health check endpoint
+    
+    **Port:** 8080 (default in monolith)
+  </Accordion>
+  
+  <Accordion title="Media Proxy" icon="image">
+    **Package:** `fluxer_media_proxy`  
+    **Purpose:** Image and video processing, CDN proxying
+    
+    Features:
+    - Dynamic image resizing and optimization
+    - Video thumbnail generation (ffmpeg)
+    - Signed URL verification
+    - Optional NSFW detection (ONNX model)
+    - External URL proxying with caching
+    
+    **Port:** 8080/media (monolith) or dedicated port
+  </Accordion>
+  
+  <Accordion title="Admin Panel" icon="shield-halved">
+    **Package:** `fluxer_admin`  
+    **Purpose:** Web-based administration interface
+    
+    Features:
+    - User management and moderation
+    - Guild administration
+    - System configuration
+    - LiveKit voice region management
+    - Analytics dashboard
+    
+    **Endpoint:** `/admin` (monolith) or dedicated service  
+    **Authentication:** OAuth2 with session tokens
+  </Accordion>
+  
+  <Accordion title="Marketing Site" icon="globe">
+    **Package:** `fluxer_marketing`  
+    **Purpose:** Optional public landing page
+    
+    Features:
+    - Instance homepage
+    - Public guild directory
+    - Terms of service and privacy policy
+    
+    **Endpoint:** `/marketing` or root path  
+    Can be disabled in configuration.
+  </Accordion>
+  
+  <Accordion title="S3 Service" icon="database">
+    **Package:** `@fluxer/s3`  
+    **Purpose:** S3-compatible object storage
+    
+    Built-in filesystem-backed S3 implementation for self-hosted deployments. Supports:
+    - Multipart uploads
+    - Presigned URLs
+    - Bucket management
+    - Compatible with AWS SDK clients
+    
+    **Endpoint:** `/s3` (monolith)  
+    Can be replaced with external S3 (AWS, MinIO, Garage, etc.).
+  </Accordion>
+  
+  <Accordion title="Queue Service" icon="list-check">
+    **Package:** `@fluxer/queue`  
+    **Purpose:** Background job processing
+    
+    Handles:
+    - Email delivery
+    - Search indexing
+    - Image processing jobs
+    - Data exports
+    - Scheduled tasks
+    
+    Uses NATS JetStream in microservices mode, or in-process queue in monolith.
+  </Accordion>
+</AccordionGroup>
+
+### WebSocket Gateway (Erlang/OTP)
+
+**Package:** `fluxer_gateway`  
+**Language:** Erlang/OTP  
+**Purpose:** Real-time WebSocket connections and message routing
+
+<Card title="Why Erlang?" icon="comment-dots">
+  Erlang excels at managing millions of concurrent connections with minimal resource overhead. The BEAM VM provides:
+  
+  - **Lightweight processes** - Each WebSocket connection runs in an isolated Erlang process
+  - **Hot code reloading** - Update gateway code without disconnecting users
+  - **Fault tolerance** - Supervisor trees automatically restart failed connections
+  - **Built-in distribution** - Native clustering across multiple nodes
+</Card>
+
+**Gateway Responsibilities:**
+
+```mermaid
+graph LR
+    Client[Web/Desktop Client] -->|WebSocket| Gateway[Gateway]
+    Gateway -->|Publish| NATS[NATS/Redis]
+    Gateway -->|Subscribe| NATS
+    API[API Server] -->|Publish Events| NATS
+    NATS -->|Deliver Messages| Gateway
+    Gateway -->|Push Notification| Client
+```
+
+- **Connection management** - Handles WebSocket lifecycle (identify, resume, heartbeat)
+- **Message routing** - Delivers events to connected clients
+- **Presence tracking** - Maintains online/offline status and activity
+- **Push notifications** - Sends Web Push to offline users
+- **Rate limiting** - Per-connection and per-user limits
+
+**Configuration:**
+
+```json
+"services": {
+  "gateway": {
+    "port": 8082,
+    "presence_shards": 4,
+    "guild_shards": 4,
+    "push_enabled": true
+  }
+}
+```
+
+**Sharding** allows distributing load across multiple Erlang processes. Increase shard counts for high-concurrency deployments.
+
+### Frontend Application (React + Electron)
+
+**Package:** `fluxer_app`  
+**Technologies:** React, TypeScript, Rust (WASM), Vite
+
+ The web and desktop clients are built from the same React codebase:
+
+- **Web App** - Served at `/` by fluxer_server
+- **Desktop App** - Electron wrapper with native OS integration
+
+**Rust WebAssembly Modules:**
+- Voice codec processing (Opus)
+- Encryption primitives
+- Performance-critical operations
+
+The compiled app is included in the `fluxer_server` Docker image at `/usr/src/app/assets`.
+
+## Data Layer
+
+### Database Options
+
+<Tabs>
+  <Tab title="SQLite (Default)">
+    **Best for:** Single-node deployments, < 10,000 users
+    
+    Fluxer uses SQLite in WAL mode with optimizations:
+    
+    ```sql
+    PRAGMA journal_mode = WAL;
+    PRAGMA synchronous = NORMAL;
+    PRAGMA cache_size = -64000;  -- 64MB cache
+    PRAGMA busy_timeout = 5000;
+    ```
+    
+    **File Location:** Configured in `database.sqlite_path`  
+    **Backups:** Simple file copy (use `PRAGMA wal_checkpoint(TRUNCATE)` first)
+    
+    **Limitations:**
+    - Single-writer (multiple readers OK)
+    - No geographic replication
+    - Limited to single server's disk I/O
+  </Tab>
+  
+  <Tab title="Cassandra (Distributed)">
+    **Best for:** Multi-region deployments, > 10,000 users, HA requirements
+    
+    Apache Cassandra provides:
+    - Multi-datacenter replication
+    - Linear scalability
+    - No single point of failure
+    - Tunable consistency
+    
+    **Setup:**
+    
+    1. Deploy Cassandra cluster (3+ nodes recommended)
+    2. Create keyspace:
+       ```cql
+       CREATE KEYSPACE fluxer
+       WITH replication = {
+         'class': 'NetworkTopologyStrategy',
+         'dc1': 3
+       };
+       ```
+    
+    3. Configure Fluxer:
+       ```json
+       {
+         "database": {
+           "backend": "cassandra",
+           "cassandra": {
+             "hosts": ["cassandra-1", "cassandra-2", "cassandra-3"],
+             "keyspace": "fluxer",
+             "local_dc": "dc1",
+             "username": "cassandra",
+             "password": "your-password"
+           }
+         }
+       }
+       ```
+    
+    See [Scaling Guide](/self-hosting/scaling) for Cassandra deployment.
+  </Tab>
+</Tabs>
+
+### Caching & Coordination (Valkey/Redis)
+
+**Image:** `valkey/valkey:8.0.6-alpine`  
+**Purpose:** High-speed cache and distributed coordination
+
+**Use cases:**
+- Session storage
+- Rate limiting counters
+- Cached API responses
+- Distributed locks
+- Ephemeral data (typing indicators, presence)
+
+**Deployment:**
+
+```yaml
+services:
+  valkey:
+    image: valkey/valkey:8.0.6-alpine
+    command: [
+      'valkey-server',
+      '--appendonly', 'yes',
+      '--save', '60', '1'
+    ]
+    volumes:
+      - valkey_data:/data
+```
+
+For high availability, deploy Redis Cluster or use managed Redis (AWS ElastiCache, etc.).
+
+### Search Engines
+
+Fluxer supports two search backends:
+
+<Tabs>
+  <Tab title="Meilisearch (Recommended)">
+    **Image:** `getmeili/meilisearch:v1.14`  
+    **Best for:** Most deployments
+    
+    Advantages:
+    - Fast setup (< 1 minute)
+    - Low resource usage
+    - Excellent relevance ranking
+    - Typo tolerance out of the box
+    
+    ```yaml
+    meilisearch:
+      image: getmeili/meilisearch:v1.14
+      environment:
+        MEILI_MASTER_KEY: ${MEILI_MASTER_KEY}
+      volumes:
+        - meilisearch_data:/meili_data
+    ```
+  </Tab>
+  
+  <Tab title="Elasticsearch">
+    **Image:** `elasticsearch:8.19.11`  
+    **Best for:** Advanced search features, existing ES infrastructure
+    
+    ```yaml
+    elasticsearch:
+      image: elasticsearch:8.19.11
+      environment:
+        discovery.type: single-node
+        xpack.security.enabled: 'false'
+        ES_JAVA_OPTS: '-Xms512m -Xmx512m'
+      volumes:
+        - elasticsearch_data:/usr/share/elasticsearch/data
+    ```
+  </Tab>
+</Tabs>
+
+**Indexed content:**
+- Messages (with filters for channels, authors, dates)
+- Guilds (for discovery)
+- Users (for mentions and DMs)
+
+## Voice & Video Infrastructure
+
+### LiveKit SFU
+
+**Image:** `livekit/livekit-server:v1.9.11`  
+**Purpose:** Selective Forwarding Unit for WebRTC media
+
+LiveKit handles:
+- WebRTC signaling (via WebSocket)
+- Media routing between participants
+- TURN/STUN for NAT traversal
+- Recording and egress
+- Simulcast and adaptive bitrate
+
+**Architecture:**
+
+```mermaid
+graph TD
+    Client1[Client 1] -->|WebRTC| LiveKit[LiveKit SFU]
+    Client2[Client 2] -->|WebRTC| LiveKit
+    Client3[Client 3] -->|WebRTC| LiveKit
+    LiveKit -->|Webhooks| Fluxer[Fluxer API]
+    Fluxer -->|Access Tokens| Client1
+```
+
+Fluxer API generates JWT tokens for LiveKit access. Clients connect directly to LiveKit for media.
+
+**Port Requirements:**
+
+| Port | Protocol | Purpose |
+|------|----------|----------|
+| 7880 | TCP | HTTP/WebSocket API (internal) |
+| 7881 | TCP | RTC over TCP (fallback) |
+| 3478 | UDP | TURN/STUN |
+| 50000-50100 | UDP | RTP/RTCP media streams |
+
+<Warning>
+UDP ports **must** be directly accessible from the internet. They cannot be proxied through Cloudflare Tunnels or similar HTTP-only services.
+</Warning>
+
+See [Voice Setup Guide](/self-hosting/voice-setup) for detailed LiveKit configuration.
+
+## Message Queue (Microservices Mode)
+
+### NATS
+
+**Image:** `nats:2-alpine`  
+**Purpose:** Inter-service communication and job queuing
+
+NATS provides:
+- **Core NATS** - Request/reply RPC between services
+- **JetStream** - Persistent message queues for background jobs
+
+Only required in microservices mode. The monolith uses in-process communication.
+
+```yaml
+nats_core:
+  image: nats:2-alpine
+  command: ['-c', '/etc/nats/nats.conf']
+  ports:
+    - '4222:4222'
+
+nats_jetstream:
+  image: nats:2-alpine
+  command: ['-c', '/etc/nats/jetstream.conf', '--jetstream']
+  ports:
+    - '4223:4222'
+```
+
+## Request Flow
+
+Here's how a typical message send request flows through Fluxer:
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant API as API Server
+    participant DB as Database
+    participant Cache as Valkey
+    participant Queue as Queue Service
+    participant Gateway as WebSocket Gateway
+    participant Search as Meilisearch
+    
+    Client->>API: POST /api/v1/channels/:id/messages
+    API->>Cache: Check rate limit
+    API->>DB: Insert message row
+    API->>Cache: Invalidate channel cache
+    API->>Queue: Enqueue search index job
+    API->>Gateway: Publish MESSAGE_CREATE event
+    API-->>Client: 201 Created (message object)
+    
+    Gateway->>Client: WebSocket: MESSAGE_CREATE
+    Queue->>Search: Index message content
+```
+
+## Resource Requirements
+
+### Monolith Deployment
+
+| Component | CPU | Memory | Storage |
+|-----------|-----|--------|----------|
+| fluxer_server | 2-4 cores | 4-8 GB | - |
+| Valkey | 1 core | 2 GB | 1 GB |
+| Meilisearch | 1 core | 1 GB | 5-50 GB |
+| SQLite | - | - | 10-500 GB |
+| **Total** | **4-6 cores** | **8-12 GB** | **20-600 GB** |
+
+### Microservices Deployment (per service)
+
+| Service | CPU | Memory | Notes |
+|---------|-----|--------|--------|
+| API Server | 2-4 cores | 4 GB | Scale horizontally |
+| Gateway | 4-8 cores | 8 GB | Connection-heavy |
+| Media Proxy | 2 cores | 4 GB | CPU for image/video |
+| Admin Panel | 1 core | 1 GB | Low traffic |
+| Cassandra (per node) | 4-8 cores | 32-64 GB | See [Scaling](/self-hosting/scaling) |
+| NATS | 2 cores | 2 GB | JetStream needs disk |
+
+## Security Considerations
+
+<AccordionGroup>
+  <Accordion title="Network Isolation">
+    Use Docker networks to isolate services:
+    
+    - **Public**: Only reverse proxy and LiveKit
+    - **Internal**: All other services
+    
+    ```yaml
+    networks:
+      public:
+      internal:
+        internal: true
+    ```
+  </Accordion>
+  
+  <Accordion title="Secret Management">
+    Never commit secrets to version control. Use:
+    
+    - Environment variables for containers
+    - Docker secrets or Kubernetes secrets
+    - External secret managers (Vault, AWS Secrets Manager)
+  </Accordion>
+  
+  <Accordion title="TLS Termination">
+    Always terminate TLS at the reverse proxy:
+    
+    - Use Let's Encrypt for free certificates
+    - Set `"public_scheme": "https"` in config
+    - Set `"cookie.secure": true`
+  </Accordion>
+  
+  <Accordion title="Firewall Rules">
+    Restrict access:
+    
+    ```bash
+    # Allow only necessary ports
+    ufw allow 80/tcp    # HTTP (redirect to HTTPS)
+    ufw allow 443/tcp   # HTTPS
+    ufw allow 3478/udp  # TURN
+    ufw allow 7881/tcp  # RTC TCP fallback
+    ufw allow 50000:50100/udp  # RTC media
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Monitoring & Observability
+
+### Health Checks
+
+All services expose health check endpoints:
+
+```bash
+# Fluxer server
+curl http://localhost:8080/_health
+
+# Valkey
+valkey-cli ping
+
+# Meilisearch
+curl http://localhost:7700/health
+
+# LiveKit
+curl http://localhost:7880/
+```
+
+### Logs
+
+Fluxer uses structured JSON logging in production:
+
+```json
+{
+  "level": "info",
+  "timestamp": "2026-03-04T12:00:00.000Z",
+  "service": "api",
+  "message": "Request completed",
+  "request_id": "req_123",
+  "method": "POST",
+  "path": "/api/v1/messages",
+  "status": 201,
+  "duration_ms": 45
+}
+```
+
+Centralize logs with:
+- Loki + Grafana
+- ELK Stack
+- Cloud logging (AWS CloudWatch, GCP Cloud Logging)
+
+### Metrics (OpenTelemetry)
+
+Enable telemetry in config:
+
+```json
+{
+  "telemetry": {
+    "enabled": true,
+    "otlp_endpoint": "http://otel-collector:4318",
+    "service_name": "fluxer",
+    "trace_sampling_ratio": 0.1
+  }
+}
+```
+
+Exported metrics:
+- HTTP request rates and latencies
+- Database query performance
+- Cache hit/miss ratios
+- WebSocket connection counts
+- Message delivery times
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Configuration" icon="sliders" href="/self-hosting/configuration">
+    Explore all configuration options in detail
+  </Card>
+  <Card title="Voice Setup" icon="microphone" href="/self-hosting/voice-setup">
+    Set up LiveKit for voice and video
+  </Card>
+  <Card title="Scaling" icon="chart-line" href="/self-hosting/scaling">
+    Scale to distributed deployments
+  </Card>
+  <Card title="Upgrading" icon="arrow-up" href="/self-hosting/upgrading">
+    Learn about upgrade procedures
+  </Card>
+</CardGroup>

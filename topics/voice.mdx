@@ -1,0 +1,558 @@
+---
+title: Voice Architecture
+description: Understanding Fluxer's voice system powered by LiveKit for real-time audio and video
+---
+
+Fluxer's voice system is built on **LiveKit**, a scalable WebRTC infrastructure that provides real-time audio, video, and screen sharing capabilities.
+
+## Architecture Overview
+
+The voice system consists of:
+
+<Steps>
+  <Step title="Client Request">
+    User requests to join a voice channel
+  </Step>
+  
+  <Step title="Server Selection">
+    Fluxer selects optimal LiveKit server based on region and availability
+  </Step>
+  
+  <Step title="Token Generation">
+    Server generates a LiveKit token with appropriate permissions
+  </Step>
+  
+  <Step title="WebRTC Connection">
+    Client connects to LiveKit server using token
+  </Step>
+  
+  <Step title="Media Streaming">
+    Real-time audio/video streaming via WebRTC
+  </Step>
+</Steps>
+
+## Voice Regions
+
+Fluxer supports multiple voice regions for optimal latency:
+
+### Region Selection
+
+1. **Explicit Region** - User/channel has a preferred region set
+2. **Automatic Region** - System selects based on latency and availability
+3. **Fallback Region** - Alternative region if preferred is unavailable
+
+```typescript
+// Region preference resolution
+const regionPreference = resolveVoiceRegionPreference({
+  preferredRegionId: 'us-west',
+  accessibleRegions: availableRegions,
+  availableRegions: allRegions,
+  defaultRegionId: 'us-east'
+});
+```
+
+### Region Features
+
+<ParamField path="id" type="string">
+  Unique region identifier (e.g., `us-west`, `eu-central`)
+</ParamField>
+
+<ParamField path="isAccessible" type="boolean">
+  Whether the user can access this region
+</ParamField>
+
+<ParamField path="servers" type="array">
+  Available LiveKit servers in this region
+</ParamField>
+
+## Getting Voice Token
+
+### Request Token
+
+```http
+POST /channels/{channel_id}/voice/token
+```
+
+**Request Body:**
+
+```json
+{
+  "channel_id": "123456789",
+  "guild_id": "987654321",
+  "region": "us-west",
+  "latitude": "37.7749",
+  "longitude": "-122.4194"
+}
+```
+
+**Parameters:**
+
+<ParamField path="channel_id" type="snowflake" required>
+  Voice channel ID
+</ParamField>
+
+<ParamField path="guild_id" type="snowflake">
+  Guild ID (required for guild channels)
+</ParamField>
+
+<ParamField path="region" type="string">
+  Preferred voice region
+</ParamField>
+
+<ParamField path="latitude" type="string">
+  User's latitude for region selection
+</ParamField>
+
+<ParamField path="longitude" type="string">
+  User's longitude for region selection
+</ParamField>
+
+**Response:**
+
+```json
+{
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "endpoint": "wss://voice-us-west.fluxer.app",
+  "connection_id": "conn_abc123xyz",
+  "token_nonce": "550e8400-e29b-41d4-a716-446655440000"
+}
+```
+
+<ParamField path="token" type="string">
+  LiveKit access token (JWT)
+</ParamField>
+
+<ParamField path="endpoint" type="string">
+  WebSocket URL for LiveKit server
+</ParamField>
+
+<ParamField path="connection_id" type="string">
+  Unique connection identifier
+</ParamField>
+
+<ParamField path="token_nonce" type="string">
+  Unique nonce for this token
+</ParamField>
+
+## Voice Permissions
+
+LiveKit tokens include permissions:
+
+```typescript
+interface VoicePermissions {
+  canSpeak: boolean;   // Microphone audio
+  canStream: boolean;  // Screen sharing
+  canVideo: boolean;   // Camera video
+}
+```
+
+### Permission Calculation
+
+Permissions are based on:
+
+1. **Guild Permissions** - User's role permissions
+2. **Channel Overwrites** - Channel-specific overrides
+3. **Voice State** - Server mute/deafen status
+
+```typescript
+// Check voice permissions
+const hasSpeak = hasPermission(permissions, Permissions.SPEAK);
+const hasStream = hasPermission(permissions, Permissions.STREAM);
+```
+
+## Voice State Management
+
+### Update Voice State
+
+```http
+PATCH /guilds/{guild_id}/voice-states/@me
+```
+
+**Request Body:**
+
+```json
+{
+  "channel_id": "123456789",
+  "self_mute": true,
+  "self_deaf": false
+}
+```
+
+<ParamField path="channel_id" type="snowflake">
+  Voice channel ID (null to disconnect)
+</ParamField>
+
+<ParamField path="self_mute" type="boolean">
+  Self-mute status
+</ParamField>
+
+<ParamField path="self_deaf" type="boolean">
+  Self-deafen status
+</ParamField>
+
+### Voice State Object
+
+```json
+{
+  "user_id": "123456789",
+  "guild_id": "987654321",
+  "channel_id": "111222333",
+  "session_id": "abc123def456",
+  "self_mute": false,
+  "self_deaf": false,
+  "self_video": false,
+  "self_stream": false,
+  "mute": false,
+  "deaf": false,
+  "suppress": false
+}
+```
+
+## Server Pinning
+
+Fluxer **pins** voice rooms to specific LiveKit servers to maintain session continuity:
+
+```typescript
+// Pin room to server
+await voiceRoomStore.pinRoomServer(
+  guildId,
+  channelId,
+  regionId,
+  serverId,
+  endpoint
+);
+
+// Get pinned server
+const pinned = await voiceRoomStore.getPinnedRoomServer(
+  guildId,
+  channelId
+);
+```
+
+### Pin Lifecycle
+
+1. **First User Joins** - Room is pinned to a server
+2. **Users Connect** - All users connect to pinned server
+3. **Last User Leaves** - Pin is removed after timeout
+4. **Region Change** - Pin is removed and new server selected
+
+## LiveKit Integration
+
+### Token Format
+
+LiveKit tokens are JWTs containing:
+
+```json
+{
+  "sub": "user_123456789_conn_abc123",
+  "name": "Username",
+  "video": {
+    "room": "guild_987654321_channel_111222333",
+    "roomJoin": true,
+    "canPublish": true,
+    "canSubscribe": true,
+    "canPublishData": true
+  },
+  "metadata": {
+    "user_id": "123456789",
+    "guild_id": "987654321",
+    "channel_id": "111222333"
+  },
+  "exp": 1704067200
+}
+```
+
+### Room Naming
+
+LiveKit rooms use standardized naming:
+
+```typescript
+// Guild voice channel
+const roomName = `guild_${guildId}_channel_${channelId}`;
+
+// DM voice channel
+const roomName = `dm_${channelId}`;
+
+// Group DM voice channel
+const roomName = `group_${channelId}`;
+```
+
+### Participant Identity
+
+Participants are identified by:
+
+```typescript
+const identity = `user_${userId}_${connectionId}`;
+```
+
+This format allows:
+- Multiple connections per user (multiple devices)
+- Easy user identification
+- Connection tracking
+
+## Voice Operations
+
+### Disconnect User
+
+```typescript
+await voiceService.disconnectParticipant({
+  guildId,
+  channelId,
+  userId,
+  connectionId
+});
+```
+
+### Update Participant
+
+```typescript
+await voiceService.updateParticipant({
+  guildId,
+  channelId,
+  userId,
+  mute: true,
+  deaf: false
+});
+```
+
+### Disconnect Entire Channel
+
+```typescript
+const result = await voiceService.disconnectChannel({
+  guildId,
+  channelId
+});
+
+console.log(`Disconnected ${result.disconnectedCount} participants`);
+```
+
+### Update Permissions
+
+```typescript
+await voiceService.updateParticipantPermissions({
+  guildId,
+  channelId,
+  userId,
+  connectionId,
+  canSpeak: false,
+  canStream: true,
+  canVideo: true
+});
+```
+
+## Unclaimed Account Restrictions
+
+Unclaimed accounts have limited voice access:
+
+<AccordionGroup>
+  <Accordion title="DM Voice Calls" icon="phone-slash">
+    Unclaimed accounts **cannot** join 1-on-1 voice calls.
+    
+    ```typescript
+    throw new UnclaimedAccountCannotJoinOneOnOneVoiceCallsError();
+    ```
+  </Accordion>
+  
+  <Accordion title="Guild Voice Channels" icon="server">
+    Unclaimed accounts can only join guild voice channels they **own**.
+    
+    ```typescript
+    if (channel.type === ChannelTypes.GUILD_VOICE) {
+      const isOwner = guild?.ownerId === userId;
+      if (!isOwner) {
+        throw new UnclaimedAccountCannotJoinVoiceChannelsError();
+      }
+    }
+    ```
+  </Accordion>
+  
+  <Accordion title="Group DMs" icon="users">
+    Unclaimed accounts **can** join group DM voice calls.
+  </Accordion>
+</AccordionGroup>
+
+## Voice Channel Capacity
+
+Voice channels have user limits:
+
+```json
+{
+  "code": "VOICE_CHANNEL_FULL",
+  "message": "Voice channel is full"
+}
+```
+
+**HTTP Status:** `400 Bad Request`
+
+## RTC Region Updates
+
+Users with `UPDATE_RTC_REGION` permission can change a channel's voice region:
+
+```http
+PATCH /channels/{channel_id}
+```
+
+**Request Body:**
+
+```json
+{
+  "rtc_region": "us-west"
+}
+```
+
+<Note>
+Changing the region disconnects all current voice users. They must reconnect to use the new region.
+</Note>
+
+## Voice Quality Settings
+
+LiveKit supports adaptive bitrate and quality settings:
+
+```typescript
+// Client-side quality configuration
+const room = new Room({
+  adaptiveStream: true,
+  dynacast: true,
+  videoCaptureDefaults: {
+    resolution: VideoPresets.h720.resolution,
+    facingMode: 'user'
+  },
+  audioCaptureDefaults: {
+    echoCancellation: true,
+    noiseSuppression: true,
+    autoGainControl: true
+  }
+});
+```
+
+## Monitoring and Metrics
+
+### List Participants
+
+```typescript
+const result = await liveKitService.listParticipants({
+  guildId,
+  channelId,
+  regionId: 'us-west',
+  serverId: 'server-1'
+});
+
+if (result.status === 'success') {
+  console.log(`${result.participants.length} users in channel`);
+}
+```
+
+### Participant Object
+
+```json
+{
+  "identity": "user_123456789_conn_abc123",
+  "state": "ACTIVE",
+  "tracks": [
+    {
+      "sid": "TR_abc123",
+      "type": "AUDIO",
+      "muted": false
+    }
+  ],
+  "metadata": "{\"user_id\":\"123456789\"}",
+  "joined_at": 1704067200
+}
+```
+
+## Error Handling
+
+### Voice Errors
+
+```typescript
+try {
+  const token = await getVoiceToken(channelId);
+} catch (error) {
+  if (error.code === 'UNKNOWN_VOICE_REGION') {
+    // Invalid or unavailable region
+  } else if (error.code === 'VOICE_CHANNEL_FULL') {
+    // Channel at capacity
+  } else if (error.code === 'FEATURE_TEMPORARILY_DISABLED') {
+    // No available voice servers
+  }
+}
+```
+
+### Server Unavailability
+
+When no voice servers are available:
+
+```json
+{
+  "code": "FEATURE_TEMPORARILY_DISABLED",
+  "message": "Feature is temporarily disabled"
+}
+```
+
+**HTTP Status:** `503 Service Unavailable`
+
+## Best Practices
+
+<Card title="Handle Disconnections" icon="plug">
+Implement reconnection logic with exponential backoff for network interruptions.
+</Card>
+
+<Card title="Monitor Quality" icon="signal">
+Track connection quality metrics and adapt quality settings based on network conditions.
+</Card>
+
+<Card title="Graceful Degradation" icon="arrows-down-to-line">
+Reduce quality (resolution, framerate) when bandwidth is limited rather than disconnecting.
+</Card>
+
+<Card title="Region Selection" icon="earth-americas">
+Allow users to manually select regions if automatic selection results in poor quality.
+</Card>
+
+## Connection Flow
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant A as Fluxer API
+    participant L as LiveKit Server
+    
+    C->>A: Request voice token
+    A->>A: Select optimal server
+    A->>A: Generate LiveKit token
+    A->>C: Return token + endpoint
+    C->>L: Connect with token
+    L->>L: Validate token
+    L->>C: WebRTC connection established
+    C->>L: Send/receive audio/video
+```
+
+## Client SDK Integration
+
+```typescript
+import { Room } from 'livekit-client';
+
+// Get token from Fluxer API
+const { token, endpoint } = await getVoiceToken(channelId);
+
+// Connect to LiveKit
+const room = new Room();
+
+await room.connect(endpoint, token);
+
+// Enable microphone
+await room.localParticipant.setMicrophoneEnabled(true);
+
+// Listen for participants
+room.on('participantConnected', (participant) => {
+  console.log(`${participant.identity} joined`);
+});
+
+// Listen for tracks
+room.on('trackSubscribed', (track, publication, participant) => {
+  if (track.kind === 'audio') {
+    const audioElement = track.attach();
+    document.body.appendChild(audioElement);
+  }
+});
+```

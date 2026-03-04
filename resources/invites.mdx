@@ -1,0 +1,287 @@
+---
+title: 'Invite Resource'
+description: 'Guild and group DM invitation structure'
+---
+
+# Invite Resource
+
+Invites are unique codes that allow users to join guilds or group DMs.
+
+## Invite Object
+
+### Structure
+
+<ResponseField name="code" type="string" required>
+  Unique invite code (6-10 characters)
+</ResponseField>
+
+<ResponseField name="type" type="integer" required>
+  Invite type (see [Invite Types](#invite-types))
+</ResponseField>
+
+<ResponseField name="guild" type="Guild object | null">
+  Partial guild object (for guild invites)
+</ResponseField>
+
+<ResponseField name="guild_id" type="Snowflake | null">
+  ID of the guild
+</ResponseField>
+
+<ResponseField name="channel" type="Channel object | null">
+  Partial channel object
+</ResponseField>
+
+<ResponseField name="channel_id" type="Snowflake | null">
+  ID of the channel
+</ResponseField>
+
+<ResponseField name="inviter" type="User object | null">
+  User who created the invite
+</ResponseField>
+
+<ResponseField name="inviter_id" type="Snowflake | null">
+  ID of the inviter
+</ResponseField>
+
+<ResponseField name="created_at" type="ISO8601 timestamp" required>
+  When the invite was created
+</ResponseField>
+
+<ResponseField name="expires_at" type="ISO8601 timestamp | null">
+  When the invite expires (null if no expiration)
+</ResponseField>
+
+<ResponseField name="uses" type="integer" default="0">
+  Number of times the invite has been used
+</ResponseField>
+
+<ResponseField name="max_uses" type="integer" default="0">
+  Maximum number of uses (0 = unlimited)
+</ResponseField>
+
+<ResponseField name="max_age" type="integer" default="0">
+  Duration in seconds before expiration (0 = never)
+</ResponseField>
+
+<ResponseField name="temporary" type="boolean" default="false">
+  Whether the invite grants temporary membership
+</ResponseField>
+
+<ResponseField name="approximate_member_count" type="integer">
+  Approximate number of members in the guild
+</ResponseField>
+
+<ResponseField name="approximate_presence_count" type="integer">
+  Approximate number of online members
+</ResponseField>
+
+<ResponseField name="version" type="integer" required>
+  Version for optimistic concurrency control
+</ResponseField>
+
+### Example Invite
+
+```json
+{
+  "code": "abc123xyz",
+  "type": 0,
+  "guild": {
+    "id": "987654321098765432",
+    "name": "Fluxer Community",
+    "icon_hash": "a1b2c3d4e5f6",
+    "banner_hash": "b2c3d4e5f6a7",
+    "splash_hash": null,
+    "features": ["VANITY_URL", "BANNER"]
+  },
+  "guild_id": "987654321098765432",
+  "channel": {
+    "id": "444555666777888999",
+    "name": "general",
+    "type": 0
+  },
+  "channel_id": "444555666777888999",
+  "inviter": {
+    "id": "123456789012345678",
+    "username": "fluxeruser",
+    "discriminator": 1234,
+    "avatar_hash": "a1b2c3d4e5f6"
+  },
+  "inviter_id": "123456789012345678",
+  "created_at": "2026-03-01T10:00:00.000Z",
+  "expires_at": null,
+  "uses": 42,
+  "max_uses": 0,
+  "max_age": 0,
+  "temporary": false,
+  "approximate_member_count": 12450,
+  "approximate_presence_count": 3890,
+  "version": 1
+}
+```
+
+## Invite Types
+
+<ParamField name="GUILD" type="0">
+  Invite to a guild
+</ParamField>
+
+<ParamField name="GROUP_DM" type="1">
+  Invite to a group DM
+</ParamField>
+
+<ParamField name="EMOJI_PACK" type="2">
+  Invite to install an emoji pack
+</ParamField>
+
+<ParamField name="STICKER_PACK" type="3">
+  Invite to install a sticker pack
+</ParamField>
+
+## Invite Metadata
+
+When retrieving invites you created, additional metadata is returned:
+
+<ResponseField name="uses" type="integer">
+  Number of times used
+</ResponseField>
+
+<ResponseField name="max_uses" type="integer">
+  Maximum number of uses
+</ResponseField>
+
+<ResponseField name="max_age" type="integer">
+  Seconds until expiration
+</ResponseField>
+
+<ResponseField name="temporary" type="boolean">
+  Grants temporary membership
+</ResponseField>
+
+<ResponseField name="created_at" type="ISO8601 timestamp">
+  Creation timestamp
+</ResponseField>
+
+## Vanity URL Invites
+
+Guilds with the `VANITY_URL` feature can set a custom invite code:
+
+```
+https://fluxer.chat/invite/fluxer
+```
+
+Vanity URLs:
+- Never expire
+- Have unlimited uses
+- Can only be changed by guild admins
+- Must be unique across all of Fluxer
+
+## Endpoints
+
+### Get Invite
+
+```http
+GET /api/v1/invites/{invite_code}
+```
+
+Retrieve invite information.
+
+<ParamField query="with_counts" type="boolean" default="false">
+  Include approximate member counts
+</ParamField>
+
+<ParamField query="with_expiration" type="boolean" default="false">
+  Include expiration timestamp
+</ParamField>
+
+### Accept Invite
+
+```http
+POST /api/v1/invites/{invite_code}
+```
+
+Accept an invite and join the guild or group DM.
+
+### Delete Invite
+
+```http
+DELETE /api/v1/invites/{invite_code}
+```
+
+Revoke an invite. Requires `MANAGE_CHANNELS` permission or invite ownership.
+
+### Get Channel Invites
+
+```http
+GET /api/v1/channels/{channel_id}/invites
+```
+
+Returns all active invites for a channel. Requires `MANAGE_CHANNELS` permission.
+
+### Create Channel Invite
+
+```http
+POST /api/v1/channels/{channel_id}/invites
+```
+
+Create a new invite for the channel. Requires `CREATE_INSTANT_INVITE` permission.
+
+<ParamField body="max_age" type="integer" default="86400">
+  Duration in seconds before expiration (0-604800, 0 = never)
+</ParamField>
+
+<ParamField body="max_uses" type="integer" default="0">
+  Maximum number of uses (0-100, 0 = unlimited)
+</ParamField>
+
+<ParamField body="temporary" type="boolean" default="false">
+  Grant temporary membership (kicked on disconnect)
+</ParamField>
+
+<ParamField body="unique" type="boolean" default="true">
+  Create a unique code or reuse existing with same settings
+</ParamField>
+
+### Get Guild Invites
+
+```http
+GET /api/v1/guilds/{guild_id}/invites
+```
+
+Returns all active invites for the guild. Requires `MANAGE_GUILD` permission.
+
+### Get Guild Vanity URL
+
+```http
+GET /api/v1/guilds/{guild_id}/vanity-url
+```
+
+Get the guild's vanity URL code and usage.
+
+### Update Guild Vanity URL
+
+```http
+PATCH /api/v1/guilds/{guild_id}/vanity-url
+```
+
+Update the guild's vanity URL. Requires `MANAGE_GUILD` permission and `VANITY_URL` feature.
+
+<ParamField body="code" type="string" required>
+  New vanity code (3-32 characters, alphanumeric + hyphens)
+</ParamField>
+
+## Invite Links
+
+Invite codes can be shared as URLs:
+
+```
+https://fluxer.chat/invite/abc123xyz
+https://fluxer.chat/abc123xyz
+```
+
+Both formats are valid and will resolve to the same invite.
+
+## Related Resources
+
+- [Guilds](/resources/guilds) - Guild structure
+- [Channels](/resources/channels) - Channel structure
+- [Users](/resources/users) - Invite creators and acceptors

@@ -1,0 +1,425 @@
+---
+title: Rate Limiting
+description: Understanding Fluxer's rate limiting policies and implementation using GCRA algorithm
+---
+
+Fluxer implements **rate limiting** to prevent abuse and ensure fair resource allocation. The system uses the **GCRA (Generic Cell Rate Algorithm)** for smooth, accurate rate limiting with minimal memory overhead.
+
+## Rate Limit Algorithm
+
+Fluxer uses the **GCRA algorithm**, which provides:
+
+- **Smooth rate limiting** - No burst allowances that can be abused
+- **Memory efficient** - Requires only 2 values per bucket
+- **Accurate** - Precise to the millisecond
+- **Distributed** - Works across multiple instances via shared cache
+
+### How GCRA Works
+
+GCRA tracks:
+1. **Theoretical Arrival Time (TAT)** - When the next request should be allowed
+2. **Current Time** - When the request was made
+
+A request is allowed if: `current_time >= TAT - window_ms`
+
+## Rate Limit Buckets
+
+Rate limits are organized into **buckets** based on the resource being accessed:
+
+### Bucket Types
+
+<Tabs>
+  <Tab title="Global Buckets">
+    Applied across all endpoints for an IP or user:
+    
+    ```typescript
+    'auth:register'      // Registration attempts
+    'auth:login'         // Login attempts
+    'auth:forgot'        // Password reset requests
+    ```
+  </Tab>
+  
+  <Tab title="Resource Buckets">
+    Scoped to specific resources (channels, guilds):
+    
+    ```typescript
+    'channel:message:create::channel_id'  // Per-channel message sending
+    'guild:update::guild_id'              // Per-guild updates
+    'channel:typing::channel_id'          // Per-channel typing indicators
+    ```
+  </Tab>
+  
+  <Tab title="User Buckets">
+    Per-user limits across resources:
+    
+    ```typescript
+    'user:update'         // User settings updates
+    'user:connections'    // Connection management
+    ```
+  </Tab>
+</Tabs>
+
+## Common Rate Limits
+
+### Authentication
+
+| Endpoint | Limit | Window | Bucket |
+|----------|-------|--------|--------|
+| Register | 10 | 10 seconds | `auth:register` |
+| Login | 10 | 10 seconds | `auth:login` |
+| Login MFA | 5 | 1 minute | `auth:login:mfa` |
+| Forgot Password | 5 | 1 minute | `auth:forgot` |
+| Reset Password | 10 | 1 minute | `auth:reset` |
+| Verify Email | 10 | 1 minute | `auth:verify` |
+| Logout | 20 | 10 seconds | `auth:logout` |
+
+### Channels
+
+| Operation | Limit | Window | Bucket |
+|-----------|-------|--------|--------|
+| Get Channel | 100 | 10 seconds | `channel:read::channel_id` |
+| Send Message | 20 | 10 seconds | `channel:message:create::channel_id` |
+| Edit Message | 20 | 10 seconds | `channel:message:update::channel_id` |
+| Delete Message | 20 | 10 seconds | `channel:message:delete::channel_id` |
+| Bulk Delete | 10 | 10 seconds | `channel:message:bulk_delete::channel_id` |
+| Add Reaction | 30 | 10 seconds | `channel:reactions::channel_id` |
+| Typing Indicator | 20 | 10 seconds | `channel:typing::channel_id` |
+| Get Messages | 100 | 10 seconds | `channel:messages:read::channel_id` |
+| Pin Message | 20 | 10 seconds | `channel:pins::channel_id` |
+
+### Voice
+
+| Operation | Limit | Window | Bucket |
+|-----------|-------|--------|--------|
+| Get Call | 60 | 10 seconds | `channel:call:get::channel_id` |
+| Update Call | 10 | 10 seconds | `channel:call:update::channel_id` |
+| Ring | 5 | 10 seconds | `channel:call:ring::channel_id` |
+| Stop Ringing | 20 | 10 seconds | `channel:call:stop_ringing::channel_id` |
+
+### Multi-Factor Authentication
+
+| Operation | Limit | Window | Bucket |
+|-----------|-------|--------|--------|
+| Enable SMS MFA | 10 | 1 minute | `mfa:sms:enable` |
+| Disable SMS MFA | 10 | 1 minute | `mfa:sms:disable` |
+| WebAuthn Registration | 10 | 1 minute | `mfa:webauthn:register` |
+| WebAuthn List | 40 | 10 seconds | `mfa:webauthn:list` |
+| WebAuthn Delete | 10 | 1 minute | `mfa:webauthn:delete` |
+
+### Phone Verification
+
+| Operation | Limit | Window | Bucket |
+|-----------|-------|--------|--------|
+| Send Verification | 5 | 1 minute | `phone:send_verification` |
+| Verify Code | 10 | 1 minute | `phone:verify_code` |
+| Add Phone | 10 | 1 minute | `phone:add` |
+| Remove Phone | 10 | 1 minute | `phone:remove` |
+
+## Rate Limit Headers
+
+Fluxer includes rate limit information in HTTP response headers:
+
+```http
+HTTP/1.1 200 OK
+X-RateLimit-Limit: 20
+X-RateLimit-Remaining: 15
+X-RateLimit-Reset: 1640995200000
+X-RateLimit-Bucket: channel:message:create::123456789
+```
+
+### Header Descriptions
+
+| Header | Description |
+|--------|-------------|
+| `X-RateLimit-Limit` | Maximum number of requests in the window |
+| `X-RateLimit-Remaining` | Requests remaining in the current window |
+| `X-RateLimit-Reset` | Timestamp (ms) when the limit resets |
+| `X-RateLimit-Bucket` | Bucket identifier for this rate limit |
+| `Retry-After` | Seconds until the rate limit resets (on 429) |
+
+## Rate Limit Errors
+
+When a rate limit is exceeded, the API returns:
+
+```json
+{
+  "code": "RATE_LIMITED",
+  "message": "You are being rate limited",
+  "retry_after": 3.5,
+  "global": false
+}
+```
+
+**HTTP Status:** `429 Too Many Requests`
+
+### Error Fields
+
+<ParamField path="code" type="string">
+  Error code: `RATE_LIMITED`
+</ParamField>
+
+<ParamField path="message" type="string">
+  Human-readable error message
+</ParamField>
+
+<ParamField path="retry_after" type="number">
+  Seconds to wait before retrying
+</ParamField>
+
+<ParamField path="global" type="boolean">
+  Whether this is a global rate limit (affects all endpoints)
+</ParamField>
+
+## Implementation
+
+### Service Architecture
+
+```typescript
+import { RateLimitService } from '@fluxer/rate_limit';
+import { InMemoryCacheService } from '@fluxer/rate_limit';
+
+// Create cache service
+const cacheService = new InMemoryCacheService();
+
+// Create rate limit service
+const rateLimitService = new RateLimitService(cacheService, {
+  globalWindowMs: 1000 // Global window: 1 second
+});
+```
+
+### Checking Rate Limits
+
+```typescript
+// Check a rate limit
+const result = await rateLimitService.checkLimit({
+  identifier: 'user:123456',
+  maxAttempts: 20,
+  windowMs: 10000 // 10 seconds
+});
+
+if (!result.allowed) {
+  console.log(`Rate limited. Retry after ${result.retryAfterMs}ms`);
+}
+```
+
+### Bucket-Based Limits
+
+```typescript
+// Check bucket-specific limit
+const result = await rateLimitService.checkBucketLimit(
+  'channel:message:create::123456',
+  {
+    limit: 20,
+    windowMs: 10000
+  }
+);
+```
+
+### Global Rate Limits
+
+```typescript
+// Check global limit (applies across all endpoints)
+const result = await rateLimitService.checkGlobalLimit(
+  'user:123456',
+  50 // 50 requests per second
+);
+```
+
+### Resetting Limits
+
+```typescript
+// Reset rate limit for an identifier (admin only)
+await rateLimitService.resetLimit('user:123456');
+```
+
+## Rate Limit Configuration
+
+### Route Configuration
+
+Define rate limits for API routes:
+
+```typescript
+import { ms } from 'itty-time';
+
+export const ChannelRateLimitConfigs = {
+  CHANNEL_MESSAGE_CREATE: {
+    bucket: 'channel:message:create::channel_id',
+    config: { 
+      limit: 20, 
+      windowMs: ms('10 seconds') 
+    }
+  },
+  
+  CHANNEL_MESSAGE_DELETE: {
+    bucket: 'channel:message:delete::channel_id',
+    config: { 
+      limit: 20, 
+      windowMs: ms('10 seconds') 
+    }
+  }
+} as const;
+```
+
+### Middleware
+
+Apply rate limiting middleware:
+
+```typescript
+import { rateLimitMiddleware } from '@fluxer/api';
+import { ChannelRateLimitConfigs } from '@fluxer/api/rate_limit_configs';
+
+app.post(
+  '/channels/:channelId/messages',
+  rateLimitMiddleware(ChannelRateLimitConfigs.CHANNEL_MESSAGE_CREATE),
+  async (c) => {
+    // Handle message creation
+  }
+);
+```
+
+## Best Practices
+
+<Card title="Respect Rate Limits" icon="gauge-high">
+Always check rate limit headers and implement exponential backoff when hitting limits.
+</Card>
+
+<Card title="Use Bucket Identifiers" icon="bucket">
+Include resource IDs in bucket names to isolate rate limits per channel/guild/user.
+</Card>
+
+<Card title="Cache Service" icon="database">
+Use a distributed cache (Redis) in production for rate limiting across multiple API instances.
+</Card>
+
+<Card title="Monitor Usage" icon="chart-line">
+Track rate limit hits to identify potential abuse or legitimate high-traffic patterns.
+</Card>
+
+## Handling Rate Limits
+
+### Exponential Backoff
+
+```typescript
+async function sendMessageWithRetry(
+  channelId: string,
+  content: string,
+  maxRetries = 3
+) {
+  let retries = 0;
+  
+  while (retries < maxRetries) {
+    try {
+      return await sendMessage(channelId, content);
+    } catch (error) {
+      if (error.code === 'RATE_LIMITED') {
+        const delay = error.retry_after * 1000;
+        await new Promise(resolve => setTimeout(resolve, delay));
+        retries++;
+      } else {
+        throw error;
+      }
+    }
+  }
+  
+  throw new Error('Max retries exceeded');
+}
+```
+
+### Queue-Based Approach
+
+```typescript
+class RateLimitedQueue {
+  private queue: Array<() => Promise<void>> = [];
+  private processing = false;
+  
+  async add(fn: () => Promise<void>) {
+    this.queue.push(fn);
+    if (!this.processing) {
+      await this.process();
+    }
+  }
+  
+  private async process() {
+    this.processing = true;
+    
+    while (this.queue.length > 0) {
+      const fn = this.queue.shift()!;
+      try {
+        await fn();
+      } catch (error) {
+        if (error.code === 'RATE_LIMITED') {
+          // Re-queue and wait
+          this.queue.unshift(fn);
+          await new Promise(resolve => 
+            setTimeout(resolve, error.retry_after * 1000)
+          );
+        }
+      }
+    }
+    
+    this.processing = false;
+  }
+}
+```
+
+## Special Cases
+
+### Global Rate Limits
+
+Global rate limits apply across **all** API endpoints for a user/IP:
+
+```typescript
+// Global limit: 50 requests per second across all endpoints
+const result = await rateLimitService.checkGlobalLimit(
+  'user:123456',
+  50
+);
+```
+
+### Slowmode
+
+Channel-specific slowmode is a special rate limit:
+
+```json
+{
+  "code": "SLOWMODE_RATE_LIMITED",
+  "message": "You are sending messages too quickly",
+  "retry_after": 5.0
+}
+```
+
+Users with `BYPASS_SLOWMODE` permission are exempt.
+
+## Configuration Options
+
+```typescript
+interface RateLimitServiceOptions {
+  globalWindowMs?: number;      // Global window duration (default: 1000ms)
+  getCurrentTimeMs?: () => number; // Custom time source
+}
+```
+
+## Cache Implementation
+
+### In-Memory Cache
+
+```typescript
+import { InMemoryCacheService } from '@fluxer/rate_limit';
+
+const cache = new InMemoryCacheService();
+```
+
+<Warning>
+In-memory cache is **not recommended** for production multi-instance deployments. Use Redis or another distributed cache.
+</Warning>
+
+### Redis Cache (Production)
+
+```typescript
+import { RedisCacheService } from '@fluxer/cache';
+
+const cache = new RedisCacheService({
+  host: 'localhost',
+  port: 6379
+});
+```

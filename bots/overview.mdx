@@ -1,0 +1,223 @@
+---
+title: Bot Development Overview
+description: Learn how to build powerful bots on the Fluxer platform
+---
+
+## What are Fluxer Bots?
+
+Bots are automated users that can interact with your Fluxer server programmatically. They can respond to messages, manage channels, moderate content, provide information, and integrate with external services.
+
+## Why Build a Bot?
+
+Fluxer bots enable you to:
+
+- **Automate Tasks**: Schedule messages, manage roles, and perform routine operations
+- **Moderate Communities**: Filter content, enforce rules, and manage member behavior
+- **Integrate Services**: Connect external APIs, databases, and third-party platforms
+- **Enhance User Experience**: Provide custom commands, interactive features, and rich content
+- **Gather Analytics**: Track metrics, generate reports, and monitor server activity
+
+## Common Use Cases
+
+<CardGroup cols={2}>
+  <Card title="Moderation Bots" icon="shield">
+    Automatically filter spam, enforce server rules, and manage user warnings
+  </Card>
+  <Card title="Utility Bots" icon="wrench">
+    Provide helpful commands for server information, user profiles, and more
+  </Card>
+  <Card title="Music Bots" icon="music">
+    Stream audio, manage playlists, and control playback in voice channels
+  </Card>
+  <Card title="Integration Bots" icon="plug">
+    Connect to GitHub, Sentry, and other services via webhooks
+  </Card>
+</CardGroup>
+
+## How Bots Work
+
+### Bot Users
+
+When you create a bot application, Fluxer automatically generates a bot user account. This account:
+
+- Has a unique user ID derived from the application ID
+- Can be invited to guilds via OAuth2 authorization
+- Receives real-time events through the WebSocket Gateway
+- Can perform API actions using a bot token
+
+<Info>
+Bot users are flagged with `bot: true` in API responses and display with a bot badge in clients.
+</Info>
+
+### Authentication Flow
+
+Bots authenticate using a **bot token** with the following format:
+
+```
+{application_id}.{secret}
+```
+
+Example:
+```
+123456789012345678.dGhpcyBpcyBhIHNlY3JldCB0b2tlbiBleGFtcGxl
+```
+
+<Warning>
+Never share your bot token publicly. It provides full access to your bot account.
+</Warning>
+
+## Bot Lifecycle
+
+```mermaid
+graph LR
+    A[Create Application] --> B[Generate Bot Token]
+    B --> C[Invite to Guild]
+    C --> D[Connect to Gateway]
+    D --> E[Receive Events]
+    E --> F[Execute Commands]
+    F --> E
+```
+
+1. **Create Application**: Register your bot in the developer portal
+2. **Generate Token**: Obtain authentication credentials
+3. **Invite to Guild**: Authorize the bot with required permissions
+4. **Connect to Gateway**: Establish WebSocket connection for real-time events
+5. **Handle Events**: Process messages, member joins, and other activities
+6. **Execute Commands**: Respond to user interactions and perform actions
+
+## Bot Capabilities
+
+### API Access
+
+Bots have access to most REST API endpoints:
+
+- Send and manage messages
+- Create and modify channels
+- Manage roles and permissions
+- Access guild and member information
+- Create webhooks for event notifications
+
+### Gateway Events
+
+Bots receive real-time events including:
+
+- `MESSAGE_CREATE` - New messages in accessible channels
+- `GUILD_MEMBER_ADD` - New members joining guilds
+- `VOICE_STATE_UPDATE` - Voice channel state changes
+- `INTERACTION_CREATE` - Slash command and component interactions
+
+See [Gateway Connection](/bots/gateway-connection) for details.
+
+### Permissions
+
+Bots use the same permission system as regular users:
+
+- Request specific permissions during OAuth2 authorization
+- Permissions are granted via roles in each guild
+- Check permissions before attempting privileged operations
+
+<Tip>
+Request only the minimum permissions your bot needs to function.
+</Tip>
+
+## Bot Types
+
+### Public vs Private Bots
+
+**Public Bots** (`bot_public: true`):
+- Can be invited by anyone with the invite link
+- Suitable for community bots and public services
+- Default setting for new applications
+
+**Private Bots** (`bot_public: false`):
+- Can only be invited by the bot owner
+- Ideal for personal projects or private servers
+- More control over bot distribution
+
+### Friendly Bots
+
+Bots can be marked with the `FRIENDLY_BOT` flag to:
+- Automatically accept friend requests from users
+- Enable direct messaging without prior friend requests
+- Useful for support bots and user-facing services
+
+```typescript
+// Flag values from UserConstants
+const FRIENDLY_BOT = 1n << 20n;
+const FRIENDLY_BOT_MANUAL_APPROVAL = 1n << 21n;
+```
+
+## Rate Limits
+
+Bots are subject to rate limiting to ensure platform stability:
+
+- **Global Rate Limit**: 50 requests per second across all endpoints
+- **Per-Route Limits**: Vary by endpoint (e.g., 5 messages per 5 seconds per channel)
+- **Gateway Identify**: 1 connection per 5 seconds
+
+<Note>
+Implement exponential backoff and respect `X-RateLimit-*` headers in API responses.
+</Note>
+
+## Getting Started
+
+Ready to build your first bot? Follow these guides:
+
+<CardGroup cols={2}>
+  <Card title="Creating a Bot" icon="robot" href="/bots/creating-a-bot">
+    Set up a bot application and get your token
+  </Card>
+  <Card title="Gateway Connection" icon="tower-broadcast" href="/bots/gateway-connection">
+    Connect to the WebSocket Gateway for real-time events
+  </Card>
+  <Card title="Commands & Interactions" icon="terminal" href="/bots/commands-and-interactions">
+    Handle user commands and interactions
+  </Card>
+  <Card title="Webhooks" icon="webhook" href="/bots/webhooks">
+    Use webhooks for event delivery and integrations
+  </Card>
+</CardGroup>
+
+## Best Practices
+
+### Security
+
+- Store bot tokens in environment variables, never in source code
+- Rotate tokens regularly using the API
+- Use separate bots for development and production environments
+- Implement proper error handling to avoid token leaks in logs
+
+### Performance
+
+- Cache frequently accessed data (guild info, member lists)
+- Use bulk operations when possible (bulk delete messages)
+- Implement connection pooling for database access
+- Handle rate limits gracefully with retry logic
+
+### User Experience
+
+- Provide clear command documentation and help messages
+- Use descriptive error messages when commands fail
+- Respond quickly to user interactions (within 3 seconds)
+- Implement confirmation prompts for destructive actions
+
+## Resources
+
+<CardGroup cols={2}>
+  <Card title="API Reference" icon="book" href="/api-reference">
+    Complete API endpoint documentation
+  </Card>
+  <Card title="Gateway Events" icon="bolt" href="/gateway">
+    Real-time event reference
+  </Card>
+  <Card title="OAuth2 Flow" icon="key" href="/authentication">
+    Bot authorization and permissions
+  </Card>
+  <Card title="Rate Limits" icon="gauge" href="/topics/rate-limits">
+    Understanding and handling rate limits
+  </Card>
+</CardGroup>
+
+## Next Steps
+
+Now that you understand the basics of Fluxer bots, continue to [Creating a Bot](/bots/creating-a-bot) to build your first application.

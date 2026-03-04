@@ -1,0 +1,334 @@
+---
+title: 'Channel Resource'
+description: 'Channel structure and types'
+---
+
+# Channel Resource
+
+Channels represent spaces for communication within guilds or direct messages between users.
+
+## Channel Object
+
+### Structure
+
+<ResponseField name="id" type="Snowflake" required>
+  Unique channel identifier
+</ResponseField>
+
+<ResponseField name="type" type="integer" required>
+  Channel type (see [Channel Types](#channel-types))
+</ResponseField>
+
+<ResponseField name="guild_id" type="Snowflake | null">
+  Guild ID (null for DM channels)
+</ResponseField>
+
+<ResponseField name="name" type="string | null">
+  Channel name (1-100 characters for guild channels)
+</ResponseField>
+
+<ResponseField name="topic" type="string | null">
+  Channel topic/description (max 1024 characters)
+</ResponseField>
+
+<ResponseField name="icon_hash" type="string | null">
+  Hash of the channel's icon (group DMs)
+</ResponseField>
+
+<ResponseField name="url" type="string | null">
+  URL for link channels
+</ResponseField>
+
+<ResponseField name="parent_id" type="Snowflake | null">
+  ID of parent category channel
+</ResponseField>
+
+<ResponseField name="position" type="integer" default="0">
+  Sorting position
+</ResponseField>
+
+<ResponseField name="owner_id" type="Snowflake | null">
+  Owner ID for group DMs
+</ResponseField>
+
+<ResponseField name="recipient_ids" type="array of Snowflakes">
+  Recipient user IDs for DM/group DM channels
+</ResponseField>
+
+<ResponseField name="nsfw" type="boolean" default="false">
+  Whether the channel is age-restricted
+</ResponseField>
+
+<ResponseField name="rate_limit_per_user" type="integer" default="0">
+  Slowmode delay in seconds (0-21600)
+</ResponseField>
+
+<ResponseField name="bitrate" type="integer | null">
+  Voice channel bitrate in bits per second
+</ResponseField>
+
+<ResponseField name="user_limit" type="integer | null">
+  Voice channel user limit (0 = unlimited)
+</ResponseField>
+
+<ResponseField name="rtc_region" type="string | null">
+  Voice region override (null = automatic)
+</ResponseField>
+
+<ResponseField name="last_message_id" type="Snowflake | null">
+  ID of the last message sent
+</ResponseField>
+
+<ResponseField name="last_pin_timestamp" type="ISO8601 timestamp | null">
+  When the last message was pinned
+</ResponseField>
+
+<ResponseField name="permission_overwrites" type="array of objects">
+  Permission overwrite objects (see [Permission Overwrites](#permission-overwrites))
+</ResponseField>
+
+<ResponseField name="version" type="integer" required>
+  Version for optimistic concurrency control
+</ResponseField>
+
+### Example Channel
+
+```json
+{
+  "id": "444555666777888999",
+  "type": 0,
+  "guild_id": "987654321098765432",
+  "name": "general",
+  "topic": "Welcome to the general chat!",
+  "icon_hash": null,
+  "parent_id": "333444555666777888",
+  "position": 0,
+  "nsfw": false,
+  "rate_limit_per_user": 0,
+  "last_message_id": "555666777888999000",
+  "last_pin_timestamp": "2026-03-01T15:30:00.000Z",
+  "permission_overwrites": [],
+  "version": 12
+}
+```
+
+## Channel Types
+
+<ParamField name="GUILD_TEXT" type="0">
+  Text channel within a guild
+</ParamField>
+
+<ParamField name="DM" type="1">
+  Direct message between two users
+</ParamField>
+
+<ParamField name="GUILD_VOICE" type="2">
+  Voice channel within a guild
+</ParamField>
+
+<ParamField name="GROUP_DM" type="3">
+  Group direct message (2-10 users)
+</ParamField>
+
+<ParamField name="GUILD_CATEGORY" type="4">
+  Organizational category for channels
+</ParamField>
+
+<ParamField name="GUILD_LINK" type="998">
+  External link channel
+</ParamField>
+
+<ParamField name="DM_PERSONAL_NOTES" type="999">
+  Personal notes channel (DM with yourself)
+</ParamField>
+
+## Permission Overwrites
+
+Permission overwrites control role or member-specific permissions in a channel.
+
+### Structure
+
+<ResponseField name="id" type="Snowflake" required>
+  Role or user ID
+</ResponseField>
+
+<ResponseField name="type" type="integer" required>
+  0 for role, 1 for member
+</ResponseField>
+
+<ResponseField name="allow" type="string" required>
+  Allowed permissions bitfield
+</ResponseField>
+
+<ResponseField name="deny" type="string" required>
+  Denied permissions bitfield
+</ResponseField>
+
+### Example
+
+```json
+{
+  "id": "222333444555666777",
+  "type": 0,
+  "allow": "1024",
+  "deny": "2048"
+}
+```
+
+## Permissions
+
+Channel permissions control what actions users can perform. See the [Permissions](#) page for the complete list.
+
+### Common Permissions
+
+<Expandable title="Text Channel Permissions">
+  - `VIEW_CHANNEL` (1 &lt;&lt; 10) - View the channel
+  - `SEND_MESSAGES` (1 &lt;&lt; 11) - Send messages
+  - `MANAGE_MESSAGES` (1 &lt;&lt; 13) - Delete/pin messages
+  - `EMBED_LINKS` (1 &lt;&lt; 14) - Embed links in messages
+  - `ATTACH_FILES` (1 &lt;&lt; 15) - Upload files
+  - `READ_MESSAGE_HISTORY` (1 &lt;&lt; 16) - Read message history
+  - `MENTION_EVERYONE` (1 &lt;&lt; 17) - Use @everyone/@here
+  - `USE_EXTERNAL_EMOJIS` (1 &lt;&lt; 18) - Use external emojis
+</Expandable>
+
+<Expandable title="Voice Channel Permissions">
+  - `CONNECT` (1 &lt;&lt; 20) - Connect to voice
+  - `SPEAK` (1 &lt;&lt; 21) - Speak in voice
+  - `MUTE_MEMBERS` (1 &lt;&lt; 22) - Mute other members
+  - `DEAFEN_MEMBERS` (1 &lt;&lt; 23) - Deafen other members
+  - `MOVE_MEMBERS` (1 &lt;&lt; 24) - Move members between channels
+  - `USE_VAD` (1 &lt;&lt; 25) - Use voice activity detection
+</Expandable>
+
+## Endpoints
+
+### Get Channel
+
+```http
+GET /api/v1/channels/{channel_id}
+```
+
+Returns a channel object.
+
+### Modify Channel
+
+```http
+PATCH /api/v1/channels/{channel_id}
+```
+
+Update channel settings. Requires `MANAGE_CHANNELS` permission.
+
+<ParamField body="name" type="string">
+  New channel name (1-100 characters)
+</ParamField>
+
+<ParamField body="topic" type="string | null">
+  New topic (max 1024 characters)
+</ParamField>
+
+<ParamField body="position" type="integer">
+  New sorting position
+</ParamField>
+
+<ParamField body="nsfw" type="boolean">
+  Whether the channel is NSFW
+</ParamField>
+
+<ParamField body="rate_limit_per_user" type="integer">
+  Slowmode delay in seconds (0-21600)
+</ParamField>
+
+<ParamField body="bitrate" type="integer">
+  Voice channel bitrate (8000-384000)
+</ParamField>
+
+<ParamField body="user_limit" type="integer">
+  Voice channel user limit (0-99, 0 = unlimited)
+</ParamField>
+
+<ParamField body="parent_id" type="Snowflake | null">
+  New parent category
+</ParamField>
+
+<ParamField body="permission_overwrites" type="array">
+  Permission overwrite objects
+</ParamField>
+
+### Delete Channel
+
+```http
+DELETE /api/v1/channels/{channel_id}
+```
+
+Delete the channel. Requires `MANAGE_CHANNELS` permission or channel ownership (for DMs).
+
+### Get Channel Messages
+
+```http
+GET /api/v1/channels/{channel_id}/messages
+```
+
+Returns messages in the channel.
+
+<ParamField query="limit" type="integer" default="50">
+  Max messages to return (1-100)
+</ParamField>
+
+<ParamField query="before" type="Snowflake">
+  Get messages before this message ID
+</ParamField>
+
+<ParamField query="after" type="Snowflake">
+  Get messages after this message ID
+</ParamField>
+
+<ParamField query="around" type="Snowflake">
+  Get messages around this message ID
+</ParamField>
+
+### Create Message
+
+```http
+POST /api/v1/channels/{channel_id}/messages
+```
+
+Send a message to the channel. See [Messages](/resources/messages) for details.
+
+### Trigger Typing
+
+```http
+POST /api/v1/channels/{channel_id}/typing
+```
+
+Trigger a typing indicator (lasts ~10 seconds).
+
+### Get Pinned Messages
+
+```http
+GET /api/v1/channels/{channel_id}/pins
+```
+
+Returns all pinned messages in the channel.
+
+### Pin Message
+
+```http
+PUT /api/v1/channels/{channel_id}/pins/{message_id}
+```
+
+Pin a message. Requires `MANAGE_MESSAGES` permission.
+
+### Unpin Message
+
+```http
+DELETE /api/v1/channels/{channel_id}/pins/{message_id}
+```
+
+Unpin a message. Requires `MANAGE_MESSAGES` permission.
+
+## Related Resources
+
+- [Messages](/resources/messages) - Message content and structure
+- [Invites](/resources/invites) - Channel invitations
+- [Webhooks](/resources/webhooks) - Automated messaging

@@ -1,0 +1,521 @@
+---
+title: 'Voice and Video Calls'
+description: 'Real-time voice and video communication powered by LiveKit'
+icon: 'video'
+---
+
+## Overview
+
+Fluxer provides enterprise-grade voice and video calling capabilities powered by LiveKit, supporting both direct calls and voice channels with advanced features like screen sharing, regional selection, and adaptive quality.
+
+## Architecture
+
+<CardGroup cols={2}>
+  <Card title="LiveKit Integration" icon="server">
+    Scalable WebRTC infrastructure with multi-region support
+  </Card>
+  <Card title="Regional Routing" icon="globe">
+    Automatic or manual selection of voice regions for optimal latency
+  </Card>
+  <Card title="Permission-Based Access" icon="shield">
+    Granular controls for speak, stream, and video capabilities
+  </Card>
+  <Card title="Participant Management" icon="users">
+    Real-time participant state synchronization and control
+  </Card>
+</CardGroup>
+
+## Voice Channels
+
+Voice channels provide persistent voice rooms within communities where members can join and leave freely.
+
+### Connecting to Voice
+
+<Steps>
+  <Step title="Request Voice Token">
+    ```typescript
+    const voiceToken = await voiceService.getVoiceToken({
+      guildId,
+      channelId,
+      userId,
+      region: 'us-east', // Optional: specific region
+      canSpeak: true,
+      canStream: true,
+      canVideo: true
+    });
+    
+    // Response includes:
+    // - token: JWT for LiveKit authentication
+    // - endpoint: WebSocket URL for the voice server
+    // - connectionId: Unique connection identifier
+    // - tokenNonce: Nonce for token validation
+    ```
+  </Step>
+  
+  <Step title="Connect to LiveKit">
+    ```typescript
+    import { Room } from 'livekit-client';
+    
+    const room = new Room({
+      adaptiveStream: true,
+      dynacast: true,
+      videoCaptureDefaults: {
+        resolution: VideoPresets.h720.resolution
+      }
+    });
+    
+    await room.connect(voiceToken.endpoint, voiceToken.token);
+    ```
+  </Step>
+  
+  <Step title="Manage Audio/Video">
+    ```typescript
+    // Enable microphone
+    await room.localParticipant.setMicrophoneEnabled(true);
+    
+    // Enable camera
+    await room.localParticipant.setCameraEnabled(true);
+    
+    // Start screen sharing
+    await room.localParticipant.setScreenShareEnabled(true);
+    ```
+  </Step>
+</Steps>
+
+### Voice Permissions
+
+Voice channels support granular permission control:
+
+<CodeGroup>
+```typescript Permission Checks
+// Guild-based voice permissions
+const voicePermissions = {
+  canSpeak: await hasPermission(Permissions.SPEAK),
+  canStream: await hasPermission(Permissions.STREAM),
+  canVideo: await hasPermission(Permissions.VIDEO)
+};
+
+// Server-side mute/deafen state (from guild member)
+if (guildId) {
+  const member = await guildRepository.getMember(guildId, userId);
+  const mute = member.isMute;
+  const deaf = member.isDeaf;
+}
+```
+
+```typescript Update Participant State
+// Update participant permissions on the fly
+await voiceService.updateParticipantPermissions({
+  guildId,
+  channelId,
+  userId,
+  connectionId,
+  canSpeak: false, // Server mute
+  canStream: true,
+  canVideo: true
+});
+```
+</CodeGroup>
+
+### Region Selection
+
+Fluxer automatically selects optimal voice regions based on user location and preferences.
+
+<Tabs>
+  <Tab title="Automatic Selection">
+    ```typescript
+    // System automatically selects best region based on:
+    // 1. User's preferred region (if set)
+    // 2. Channel's RTC region (if set)
+    // 3. Geographic proximity (latitude/longitude)
+    // 4. Server availability and capacity
+    
+    const voiceToken = await voiceService.getVoiceToken({
+      channelId,
+      userId,
+      latitude: '37.7749',
+      longitude: '-122.4194'
+    });
+    ```
+  </Tab>
+  
+  <Tab title="Manual Selection">
+    ```typescript
+    // Users can explicitly choose a region
+    const voiceToken = await voiceService.getVoiceToken({
+      channelId,
+      userId,
+      region: 'eu-west' // Explicit region choice
+    });
+    ```
+  </Tab>
+  
+  <Tab title="Available Regions">
+    ```typescript
+    // Check which regions are accessible to the user
+    const context: VoiceAccessContext = {
+      requestingUserId: userId,
+      guildId,
+      guildFeatures
+    };
+    
+    const regions = voiceAvailabilityService.getAvailableRegions(context);
+    const accessibleRegions = regions.filter(r => r.isAccessible);
+    
+    // Regions depend on:
+    // - User's subscription/features
+    // - Guild's premium features
+    // - Server availability
+    ```
+  </Tab>
+</Tabs>
+
+<Info>
+Voice servers are "pinned" to channels once selected, ensuring all participants connect to the same server instance for the duration of the session.
+</Info>
+
+## Direct Calls
+
+Direct calls enable one-on-one or group voice/video conversations in DMs and group DMs.
+
+### Starting a Call
+
+```typescript
+// Initiate a call in a DM or group DM
+const call = await callService.createOrGetCall({
+  userId,
+  channelId,
+  region: 'us-east', // Optional
+  ringing: [recipientId1, recipientId2], // Users to ring
+  requestCache,
+  latitude: '40.7128',
+  longitude: '-74.0060'
+});
+
+// Response includes:
+// - message_id: The call message ID
+// - region: Selected voice region
+// - ringing: Array of user IDs being rung
+// - voice_states: Current participants
+```
+
+### Call Eligibility
+
+Fluxer respects user privacy preferences for incoming calls:
+
+<AccordionGroup>
+  <Accordion title="Incoming Call Settings">
+    Users can configure who can call them:
+    - **Friends Only**: Only accepted friends can ring
+    - **Friends of Friends**: Mutual friend connections can ring (may be silent)
+    - **Guild Members**: Members of shared guilds can ring (may be silent)
+    - **Everyone**: Anyone can call (may be silent)
+    - **Nobody**: No incoming calls allowed
+    - **Silent Everyone**: Calls from non-friends don't ring but still notify
+    
+    ```typescript
+    // Check if user can be rung
+    const eligibility = await callService.checkCallEligibility({
+      userId: callerId,
+      channelId
+    });
+    
+    if (!eligibility.ringable) {
+      // Show silent call UI or prevent call
+    }
+    ```
+  </Accordion>
+  
+  <Accordion title="Unclaimed Account Restrictions">
+    Unclaimed (guest) accounts have limitations:
+    - Cannot join one-on-one DM calls
+    - Can only join voice channels in guilds they own
+    
+    ```typescript
+    if (user.isUnclaimedAccount()) {
+      if (channel.type === ChannelTypes.DM) {
+        throw new UnclaimedAccountCannotJoinOneOnOneVoiceCallsError();
+      }
+    }
+    ```
+  </Accordion>
+</AccordionGroup>
+
+### Ringing Recipients
+
+```typescript
+// Ring specific users or all recipients
+await callService.ringCallRecipients({
+  userId,
+  channelId,
+  recipients: [userId1, userId2], // Optional: specific users
+  requestCache,
+  latitude,
+  longitude
+});
+
+// Stop ringing
+await callService.stopRingingCallRecipients({
+  userId,
+  channelId,
+  recipients: [userId1] // Optional: specific users
+});
+```
+
+<Warning>
+Calls automatically open DM channels for participants if they don't already have them open, dispatching `CHANNEL_CREATE` events.
+</Warning>
+
+### Call Management
+
+<CodeGroup>
+```typescript Update Call
+// Change call region mid-call
+await callService.updateCall({
+  userId,
+  channelId,
+  region: 'eu-central'
+});
+```
+
+```typescript End Call
+// Calls end automatically when last participant leaves
+// System updates the call message with participant list and end time
+await callService.updateCallMessageEnded({
+  channelId,
+  messageId,
+  participants: [userId1, userId2],
+  endedTimestamp: new Date()
+});
+```
+</CodeGroup>
+
+## Participant Management
+
+Manage participants in real-time during voice sessions.
+
+### Updating Participant State
+
+```typescript
+// Update self mute/deafen state
+await voiceService.updateVoiceState({
+  guildId,
+  channelId,
+  userId,
+  connectionId,
+  mute: true,  // Self-mute
+  deaf: false  // Not deafened
+});
+
+// Server mute/deafen (moderator action)
+await voiceService.updateParticipant({
+  guildId,
+  channelId,
+  userId: targetUserId,
+  mute: true,  // Server mute
+  deaf: false
+});
+```
+
+### Disconnecting Participants
+
+<Tabs>
+  <Tab title="Disconnect User">
+    ```typescript
+    // Disconnect a specific user from voice
+    await voiceService.disconnectParticipant({
+      guildId,
+      channelId,
+      userId: targetUserId,
+      connectionId
+    });
+    ```
+  </Tab>
+  
+  <Tab title="Disconnect Channel">
+    ```typescript
+    // Disconnect all participants from a voice channel
+    const result = await voiceService.disconnectChannel({
+      guildId,
+      channelId
+    });
+    
+    console.log(`Disconnected ${result.disconnectedCount} participants`);
+    ```
+  </Tab>
+</Tabs>
+
+## Screen Sharing and Streaming
+
+Fluxer supports screen sharing and video streaming with permission controls.
+
+```typescript
+// Enable screen sharing
+await room.localParticipant.setScreenShareEnabled(true, {
+  audio: true, // Include system audio
+  video: {
+    frameRate: 30,
+    resolution: {
+      width: 1920,
+      height: 1080
+    }
+  }
+});
+
+// Monitor stream state
+room.on(RoomEvent.TrackPublished, (publication, participant) => {
+  if (publication.kind === Track.Kind.Video) {
+    if (publication.source === Track.Source.ScreenShare) {
+      // User started screen sharing
+    }
+  }
+});
+```
+
+## Gateway Events
+
+Voice state changes are synchronized via WebSocket events:
+
+<AccordionGroup>
+  <Accordion title="VOICE_STATE_UPDATE">
+    ```json
+    {
+      "t": "VOICE_STATE_UPDATE",
+      "d": {
+        "guild_id": "123456789",
+        "channel_id": "987654321",
+        "user_id": "111222333",
+        "session_id": "abc123",
+        "self_mute": false,
+        "self_deaf": false,
+        "mute": false,
+        "deaf": false,
+        "self_video": true,
+        "self_stream": false
+      }
+    }
+    ```
+  </Accordion>
+  
+  <Accordion title="VOICE_SERVER_UPDATE">
+    Provides connection details for voice server
+    ```json
+    {
+      "t": "VOICE_SERVER_UPDATE",
+      "d": {
+        "token": "eyJhbGc...",
+        "guild_id": "123456789",
+        "endpoint": "wss://voice.example.com"
+      }
+    }
+    ```
+  </Accordion>
+  
+  <Accordion title="CALL_CREATE">
+    Dispatched when a call starts in a DM/group DM
+  </Accordion>
+  
+  <Accordion title="CALL_UPDATE">
+    Dispatched when call state changes (region, ringing users)
+  </Accordion>
+  
+  <Accordion title="CALL_DELETE">
+    Dispatched when a call ends
+  </Accordion>
+</AccordionGroup>
+
+## Permission Requirements
+
+<ResponseField name="CONNECT" type="Permission" required>
+  Required to connect to voice channels
+</ResponseField>
+
+<ResponseField name="SPEAK" type="Permission" required>
+  Required to transmit audio in voice channels
+</ResponseField>
+
+<ResponseField name="VIDEO" type="Permission">
+  Required to transmit video
+</ResponseField>
+
+<ResponseField name="STREAM" type="Permission">
+  Required to screen share or stream
+</ResponseField>
+
+<ResponseField name="MUTE_MEMBERS" type="Permission">
+  Required to server-mute other users
+</ResponseField>
+
+<ResponseField name="DEAFEN_MEMBERS" type="Permission">
+  Required to server-deafen other users
+</ResponseField>
+
+<ResponseField name="MOVE_MEMBERS" type="Permission">
+  Required to disconnect users or move them between channels
+</ResponseField>
+
+## Best Practices
+
+<Steps>
+  <Step title="Handle Region Changes Gracefully">
+    When users change regions, existing connections need to be re-established. Implement smooth transitions with loading states.
+  </Step>
+  
+  <Step title="Implement Connection Recovery">
+    Voice connections can drop due to network issues. Use LiveKit's reconnection events to automatically restore connections.
+  </Step>
+  
+  <Step title="Monitor Participant States">
+    Subscribe to LiveKit room events to track when participants join, leave, mute, or start streaming.
+  </Step>
+  
+  <Step title="Respect Privacy Settings">
+    Always check call eligibility before ringing users to respect their privacy preferences.
+  </Step>
+  
+  <Step title="Optimize for Mobile">
+    Use adaptive streaming and lower video resolutions on mobile devices to preserve battery and bandwidth.
+  </Step>
+</Steps>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Connection Fails">
+    - Verify the user has `CONNECT` permission
+    - Check if the voice region is accessible
+    - Ensure the LiveKit server is operational
+    - Validate the voice token hasn't expired
+  </Accordion>
+  
+  <Accordion title="No Audio/Video">
+    - Confirm microphone/camera permissions in browser
+    - Check if user has `SPEAK` or `VIDEO` permissions
+    - Verify device selection in client settings
+    - Look for server-mute/deafen state
+  </Accordion>
+  
+  <Accordion title="Poor Quality">
+    - Try switching to a closer voice region
+    - Reduce video resolution or disable video
+    - Check network bandwidth and latency
+    - Use adaptive streaming features
+  </Accordion>
+</AccordionGroup>
+
+## Related Resources
+
+<CardGroup cols={2}>
+  <Card title="Communities" icon="users" href="/features/communities">
+    Learn about guild voice channels
+  </Card>
+  <Card title="Messaging" icon="message" href="/features/messaging">
+    Combine voice with text chat
+  </Card>
+  <Card title="LiveKit Documentation" icon="book" href="https://docs.livekit.io">
+    Official LiveKit documentation
+  </Card>
+  <Card title="API Reference" icon="code" href="/api-reference">
+    Complete API documentation
+  </Card>
+</CardGroup>

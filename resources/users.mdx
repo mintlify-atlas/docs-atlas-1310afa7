@@ -1,0 +1,262 @@
+---
+title: 'User Resource'
+description: 'User account structure and endpoints'
+---
+
+# User Resource
+
+The User resource represents a Fluxer user account with profile information, authentication details, and premium status.
+
+## User Object
+
+### Structure
+
+<ResponseField name="id" type="Snowflake" required>
+  Unique user identifier
+</ResponseField>
+
+<ResponseField name="username" type="string" required>
+  The user's unique username (2-32 characters)
+</ResponseField>
+
+<ResponseField name="discriminator" type="integer" required>
+  The user's discriminator number (0-9999). Premium users can have 0.
+</ResponseField>
+
+<ResponseField name="global_name" type="string | null">
+  The user's display name (1-32 characters)
+</ResponseField>
+
+<ResponseField name="bot" type="boolean" default="false">
+  Whether this user is a bot
+</ResponseField>
+
+<ResponseField name="system" type="boolean" default="false">
+  Whether this is a system user (Fluxer official)
+</ResponseField>
+
+<ResponseField name="email" type="string | null">
+  The user's email address (private, only visible to the user)
+</ResponseField>
+
+<ResponseField name="email_verified" type="boolean" default="false">
+  Whether the email has been verified
+</ResponseField>
+
+<ResponseField name="phone" type="string | null">
+  The user's phone number (private)
+</ResponseField>
+
+<ResponseField name="avatar_hash" type="string | null">
+  Hash of the user's avatar image
+</ResponseField>
+
+<ResponseField name="avatar_color" type="integer | null">
+  Fallback color for the avatar (RGB integer)
+</ResponseField>
+
+<ResponseField name="banner_hash" type="string | null">
+  Hash of the user's profile banner
+</ResponseField>
+
+<ResponseField name="banner_color" type="integer | null">
+  Fallback color for the banner (RGB integer)
+</ResponseField>
+
+<ResponseField name="accent_color" type="integer | null">
+  User's theme accent color (RGB integer)
+</ResponseField>
+
+<ResponseField name="bio" type="string | null">
+  User's profile bio (max 190 characters)
+</ResponseField>
+
+<ResponseField name="pronouns" type="string | null">
+  User's pronouns (max 40 characters)
+</ResponseField>
+
+<ResponseField name="locale" type="string | null">
+  User's preferred locale (e.g., "en-US")
+</ResponseField>
+
+<ResponseField name="flags" type="string">
+  Bitfield of user flags (see [User Flags](#user-flags))
+</ResponseField>
+
+<ResponseField name="public_flags" type="integer">
+  Publicly visible subset of flags
+</ResponseField>
+
+<ResponseField name="premium_type" type="integer | null">
+  Premium subscription type (see [Premium Types](#premium-types))
+</ResponseField>
+
+<ResponseField name="premium_since" type="ISO8601 timestamp | null">
+  When the user's premium subscription started
+</ResponseField>
+
+### Example User
+
+```json
+{
+  "id": "123456789012345678",
+  "username": "fluxeruser",
+  "discriminator": 1234,
+  "global_name": "Fluxer User",
+  "bot": false,
+  "system": false,
+  "avatar_hash": "a1b2c3d4e5f6",
+  "avatar_color": 5793266,
+  "banner_hash": null,
+  "banner_color": 3447003,
+  "accent_color": 3447003,
+  "bio": "Building the future of communication",
+  "pronouns": "they/them",
+  "locale": "en-US",
+  "flags": "0",
+  "public_flags": 0,
+  "premium_type": 1,
+  "premium_since": "2024-01-15T10:30:00.000Z"
+}
+```
+
+## User Flags
+
+User flags are a bitfield representing various user states and badges.
+
+<ParamField name="STAFF" type="1 << 0">
+  Fluxer staff member badge
+</ParamField>
+
+<ParamField name="CTP_MEMBER" type="1 << 1">
+  Community Test Program member
+</ParamField>
+
+<ParamField name="PARTNER" type="1 << 2">
+  Fluxer partner badge
+</ParamField>
+
+<ParamField name="BUG_HUNTER" type="1 << 3">
+  Bug hunter badge
+</ParamField>
+
+<ParamField name="FRIENDLY_BOT" type="1 << 4">
+  Bot accepts friend requests
+</ParamField>
+
+<ParamField name="FRIENDLY_BOT_MANUAL_APPROVAL" type="1 << 5">
+  Bot requires manual approval for friend requests
+</ParamField>
+
+<ParamField name="DELETED" type="1 << 34">
+  Account has been deleted
+</ParamField>
+
+<ParamField name="DISABLED_SUSPICIOUS_ACTIVITY" type="1 << 35">
+  Account disabled for suspicious activity
+</ParamField>
+
+<ParamField name="PREMIUM_DISCRIMINATOR" type="1 << 37">
+  User has a premium discriminator (0 or custom)
+</ParamField>
+
+## Premium Types
+
+<ParamField name="NONE" type="0">
+  No premium subscription
+</ParamField>
+
+<ParamField name="SUBSCRIPTION" type="1">
+  Active recurring premium subscription
+</ParamField>
+
+<ParamField name="LIFETIME" type="2">
+  Lifetime premium (no expiration)
+</ParamField>
+
+## Authenticator Types
+
+<ParamField name="TOTP" type="0">
+  Time-based one-time password (authenticator app)
+</ParamField>
+
+<ParamField name="SMS" type="1">
+  SMS-based two-factor authentication
+</ParamField>
+
+<ParamField name="WEBAUTHN" type="2">
+  WebAuthn/FIDO2 security key
+</ParamField>
+
+## Endpoints
+
+### Get Current User
+
+```http
+GET /api/v1/users/@me
+```
+
+Returns the authenticated user's profile including private fields.
+
+### Get User
+
+```http
+GET /api/v1/users/{user_id}
+```
+
+Returns a public user profile.
+
+### Modify Current User
+
+```http
+PATCH /api/v1/users/@me
+```
+
+Update the authenticated user's profile.
+
+<ParamField body="username" type="string">
+  New username (2-32 characters)
+</ParamField>
+
+<ParamField body="global_name" type="string | null">
+  New display name (1-32 characters, null to remove)
+</ParamField>
+
+<ParamField body="avatar" type="string | null">
+  Base64 encoded image data or null to remove
+</ParamField>
+
+<ParamField body="banner" type="string | null">
+  Base64 encoded image data or null to remove
+</ParamField>
+
+<ParamField body="bio" type="string | null">
+  New bio (max 190 characters)
+</ParamField>
+
+<ParamField body="pronouns" type="string | null">
+  New pronouns (max 40 characters)
+</ParamField>
+
+<ParamField body="accent_color" type="integer | null">
+  New accent color (RGB integer)
+</ParamField>
+
+### Delete User
+
+```http
+DELETE /api/v1/users/@me
+```
+
+Deletes the authenticated user's account. This action is irreversible after the grace period.
+
+<ParamField body="password" type="string" required>
+  User's current password for verification
+</ParamField>
+
+## Related Resources
+
+- [Guild Members](#) - User's guild memberships
+- [Relationships](#) - User's friend list and blocks
+- [User Settings](#) - Preferences and configuration
+- [Premium](/resources/premium) - Premium subscription details

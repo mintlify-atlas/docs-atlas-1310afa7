@@ -1,0 +1,729 @@
+---
+title: "Authentication"
+description: "Learn about authentication methods in Fluxer: bot tokens, OAuth2, and user sessions"
+---
+
+## Overview
+
+Fluxer supports multiple authentication methods depending on your use case:
+
+<CardGroup cols={3}>
+  <Card title="Bot Tokens" icon="robot">
+    Long-lived tokens for bot applications
+  </Card>
+  <Card title="OAuth2" icon="key">
+    User authorization for third-party apps
+  </Card>
+  <Card title="User Sessions" icon="user">
+    Email/password or SSO authentication
+  </Card>
+</CardGroup>
+
+This guide covers all authentication methods and when to use each.
+
+## Bot Tokens
+
+Bot tokens are the primary authentication method for programmatic API access. They provide:
+
+- Long-lived authentication (doesn't expire)
+- Full API access scoped to bot permissions
+- Simple header-based authentication
+- No refresh flow required
+
+### Creating a Bot Token
+
+<Steps>
+  <Step title="Create OAuth2 Application">
+    1. Navigate to User Settings → Applications
+    2. Click **New Application**
+    3. Provide a name and click **Create**
+  </Step>
+  
+  <Step title="Copy Bot Token">
+    In the application details, find the **Bot** section and copy the token.
+    
+    <Warning>
+      The token is only shown once. Store it securely immediately.
+    </Warning>
+  </Step>
+  
+  <Step title="Use in API Requests">
+    Add the token to the `Authorization` header:
+    
+    ```bash
+    Authorization: Bot YOUR_BOT_TOKEN
+    ```
+  </Step>
+</Steps>
+
+### Bot Token Format
+
+Bot tokens in Fluxer are base64-encoded strings containing:
+
+- User ID (snowflake)
+- Creation timestamp
+- Random entropy
+- HMAC signature
+
+<Info>
+  Bot tokens start with the bot user's ID. Never share tokens publicly as they grant full access to the bot account.
+</Info>
+
+### Authentication Header
+
+<CodeGroup>
+```bash cURL
+curl https://api.fluxer.app/api/v1/users/@me \
+  -H "Authorization: Bot YOUR_BOT_TOKEN"
+```
+
+```javascript JavaScript
+fetch('https://api.fluxer.app/api/v1/users/@me', {
+  headers: {
+    'Authorization': `Bot ${process.env.BOT_TOKEN}`
+  }
+})
+```
+
+```python Python
+import os
+import requests
+
+response = requests.get(
+    'https://api.fluxer.app/api/v1/users/@me',
+    headers={'Authorization': f'Bot {os.getenv("BOT_TOKEN")}'}
+)
+```
+</CodeGroup>
+
+### Resetting a Bot Token
+
+If your token is compromised, reset it immediately:
+
+<Steps>
+  <Step title="Navigate to Application">
+    Go to User Settings → Applications → Your Application
+  </Step>
+  
+  <Step title="Reset Token">
+    Click **Reset Token** in the Bot section
+    
+    <Warning>
+      Requires password confirmation (or MFA if enabled). The old token is immediately invalidated.
+    </Warning>
+  </Step>
+  
+  <Step title="Update Your Code">
+    Replace the old token with the new one in all deployments
+  </Step>
+</Steps>
+
+### Reset Token API
+
+Programmatically reset tokens via API:
+
+```javascript
+const response = await fetch(
+  `https://api.fluxer.app/api/v1/oauth2/applications/${applicationId}/bot/reset-token`,
+  {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${userToken}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      password: 'your_password' // Required for sudo mode
+    })
+  }
+);
+
+const { token } = await response.json();
+console.log('New bot token:', token);
+```
+
+<Info>
+  Token reset requires **sudo mode** authentication. If MFA is enabled on the owner account, you must provide MFA verification.
+</Info>
+
+## OAuth2 Authentication
+
+OAuth2 allows users to authorize your application to access their Fluxer account without sharing passwords.
+
+### OAuth2 Flow
+
+<Steps>
+  <Step title="Authorization Request">
+    Redirect users to Fluxer's authorization endpoint:
+    
+    ```
+    https://fluxer.app/oauth2/authorize?client_id=YOUR_CLIENT_ID&redirect_uri=YOUR_REDIRECT_URI&response_type=code&scope=identify%20email
+    ```
+    
+    Parameters:
+    - `client_id`: Your application's client ID
+    - `redirect_uri`: Where to send the user after authorization
+    - `response_type`: Always `code`
+    - `scope`: Space-separated scopes (e.g., `identify email guilds`)
+  </Step>
+  
+  <Step title="User Authorization">
+    User reviews requested permissions and clicks **Authorize**
+  </Step>
+  
+  <Step title="Authorization Code">
+    Fluxer redirects to your `redirect_uri` with an authorization code:
+    
+    ```
+    https://yourapp.com/callback?code=AUTHORIZATION_CODE
+    ```
+  </Step>
+  
+  <Step title="Token Exchange">
+    Exchange the code for an access token:
+    
+    ```bash
+    curl -X POST https://api.fluxer.app/api/v1/oauth2/token \
+      -H "Content-Type: application/x-www-form-urlencoded" \
+      -d "grant_type=authorization_code&code=AUTHORIZATION_CODE&redirect_uri=YOUR_REDIRECT_URI&client_id=YOUR_CLIENT_ID&client_secret=YOUR_CLIENT_SECRET"
+    ```
+  </Step>
+</Steps>
+
+### Available Scopes
+
+<Tabs>
+  <Tab title="identify">
+    **Scope**: `identify`
+    
+    Access basic user information:
+    - User ID
+    - Username and discriminator
+    - Avatar
+    - Bot and system flags
+    
+    ```json
+    {
+      "id": "1234567890",
+      "username": "user",
+      "discriminator": "0001",
+      "avatar": "a_1234567890abcdef",
+      "bot": false
+    }
+    ```
+  </Tab>
+  
+  <Tab title="email">
+    **Scope**: `email`
+    
+    Access user's email address and verification status:
+    
+    ```json
+    {
+      "email": "user@example.com",
+      "verified": true
+    }
+    ```
+    
+    <Info>
+      Requires `identify` scope as well
+    </Info>
+  </Tab>
+  
+  <Tab title="guilds">
+    **Scope**: `guilds`
+    
+    List guilds the user is a member of:
+    
+    ```json
+    [
+      {
+        "id": "1234567890",
+        "name": "My Guild",
+        "icon": "icon_hash",
+        "owner": true,
+        "permissions": "2147483647"
+      }
+    ]
+    ```
+  </Tab>
+  
+  <Tab title="bot">
+    **Scope**: `bot`
+    
+    Add a bot to a guild on behalf of the user. Must specify:
+    - `guild_id`: Target guild ID
+    - `permissions`: Requested permission bitfield
+    
+    ```
+    scope=bot&guild_id=123456&permissions=2048
+    ```
+  </Tab>
+</Tabs>
+
+### Token Exchange
+
+Exchange authorization code for access token:
+
+<CodeGroup>
+```bash cURL
+curl -X POST https://api.fluxer.app/api/v1/oauth2/token \
+  -H "Content-Type: application/x-www-form-urlencoded" \
+  -d "grant_type=authorization_code" \
+  -d "code=AUTHORIZATION_CODE" \
+  -d "redirect_uri=https://yourapp.com/callback" \
+  -d "client_id=YOUR_CLIENT_ID" \
+  -d "client_secret=YOUR_CLIENT_SECRET"
+```
+
+```javascript JavaScript
+const params = new URLSearchParams({
+  grant_type: 'authorization_code',
+  code: authorizationCode,
+  redirect_uri: 'https://yourapp.com/callback',
+  client_id: process.env.CLIENT_ID,
+  client_secret: process.env.CLIENT_SECRET
+});
+
+const response = await fetch('https://api.fluxer.app/api/v1/oauth2/token', {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/x-www-form-urlencoded'
+  },
+  body: params
+});
+
+const tokens = await response.json();
+console.log('Access token:', tokens.access_token);
+console.log('Refresh token:', tokens.refresh_token);
+```
+
+```python Python
+import requests
+
+response = requests.post(
+    'https://api.fluxer.app/api/v1/oauth2/token',
+    data={
+        'grant_type': 'authorization_code',
+        'code': authorization_code,
+        'redirect_uri': 'https://yourapp.com/callback',
+        'client_id': os.getenv('CLIENT_ID'),
+        'client_secret': os.getenv('CLIENT_SECRET')
+    }
+)
+
+tokens = response.json()
+print(f"Access token: {tokens['access_token']}")
+print(f"Refresh token: {tokens['refresh_token']}")
+```
+</CodeGroup>
+
+<Accordion title="Token Response">
+  ```json
+  {
+    "access_token": "abc123...",
+    "token_type": "Bearer",
+    "expires_in": 604800,
+    "refresh_token": "def456...",
+    "scope": "identify email"
+  }
+  ```
+  
+  Fields:
+  - `access_token`: Use for API requests (7 days)
+  - `refresh_token`: Use to get new access tokens
+  - `expires_in`: Seconds until access token expires
+  - `scope`: Granted scopes (may differ from requested)
+</Accordion>
+
+### Using Access Tokens
+
+Authenticate API requests with OAuth2 access tokens:
+
+```bash
+Authorization: Bearer ACCESS_TOKEN
+```
+
+<CodeGroup>
+```bash cURL
+curl https://api.fluxer.app/api/v1/users/@me \
+  -H "Authorization: Bearer ACCESS_TOKEN"
+```
+
+```javascript JavaScript
+fetch('https://api.fluxer.app/api/v1/users/@me', {
+  headers: {
+    'Authorization': `Bearer ${accessToken}`
+  }
+})
+```
+</CodeGroup>
+
+<Warning>
+  Use `Bearer` prefix for OAuth2 access tokens, not `Bot`. Bot tokens use the `Bot` prefix.
+</Warning>
+
+### Refreshing Access Tokens
+
+Access tokens expire after 7 days. Use refresh tokens to get new ones:
+
+```javascript
+const params = new URLSearchParams({
+  grant_type: 'refresh_token',
+  refresh_token: refreshToken,
+  client_id: process.env.CLIENT_ID,
+  client_secret: process.env.CLIENT_SECRET
+});
+
+const response = await fetch('https://api.fluxer.app/api/v1/oauth2/token', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+  body: params
+});
+
+const newTokens = await response.json();
+// Store new access_token and refresh_token
+```
+
+<Info>
+  Refresh tokens are single-use. Each refresh returns a new access token AND a new refresh token.
+</Info>
+
+### Revoking Tokens
+
+Revoke access or refresh tokens:
+
+```javascript
+await fetch('https://api.fluxer.app/api/v1/oauth2/token/revoke', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+  body: new URLSearchParams({
+    token: accessToken,
+    client_id: process.env.CLIENT_ID,
+    client_secret: process.env.CLIENT_SECRET
+  })
+});
+```
+
+## User Authentication
+
+User authentication is for direct account access (not third-party apps). Methods include:
+
+### Email and Password
+
+Standard login flow:
+
+<Steps>
+  <Step title="Login Request">
+    ```javascript
+    const response = await fetch('https://api.fluxer.app/api/v1/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'user@example.com',
+        password: 'SecurePassword123!'
+      })
+    });
+    
+    const result = await response.json();
+    ```
+  </Step>
+  
+  <Step title="Handle Response">
+    Response varies based on account settings:
+    
+    **Without MFA:**
+    ```json
+    {
+      "token": "eyJhbGc...",
+      "user_id": "1234567890"
+    }
+    ```
+    
+    **With MFA:**
+    ```json
+    {
+      "mfa": true,
+      "ticket": "mfa_abc123",
+      "allowed_methods": ["totp", "sms", "webauthn"],
+      "sms_phone_hint": "****1234"
+    }
+    ```
+  </Step>
+  
+  <Step title="Complete MFA (if required)">
+    Submit TOTP code:
+    ```javascript
+    await fetch('https://api.fluxer.app/api/v1/auth/login/mfa/totp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        code: '123456',
+        ticket: 'mfa_abc123'
+      })
+    });
+    ```
+  </Step>
+</Steps>
+
+### Multi-Factor Authentication (MFA)
+
+Fluxer supports three MFA methods:
+
+<Tabs>
+  <Tab title="TOTP (Authenticator)">
+    Time-based one-time passwords (Google Authenticator, Authy, etc.)
+    
+    **Setup:**
+    1. Generate TOTP secret
+    2. Display QR code to user
+    3. User scans with authenticator app
+    4. Verify with initial code
+    
+    **Login:**
+    ```javascript
+    await fetch('https://api.fluxer.app/api/v1/auth/login/mfa/totp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        code: '123456',
+        ticket: mfaTicket
+      })
+    });
+    ```
+  </Tab>
+  
+  <Tab title="SMS">
+    SMS-based verification codes
+    
+    **Setup:**
+    1. Add phone number to account
+    2. Verify with SMS code
+    3. Enable SMS MFA
+    
+    **Login:**
+    ```javascript
+    // Request SMS code
+    await fetch('https://api.fluxer.app/api/v1/auth/login/mfa/sms/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ticket: mfaTicket })
+    });
+    
+    // Verify SMS code
+    await fetch('https://api.fluxer.app/api/v1/auth/login/mfa/sms', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        code: '123456',
+        ticket: mfaTicket
+      })
+    });
+    ```
+  </Tab>
+  
+  <Tab title="WebAuthn">
+    Hardware security keys and biometric authentication
+    
+    **Setup:**
+    1. Request registration options
+    2. Create credential with WebAuthn API
+    3. Verify and store credential
+    
+    **Login:**
+    ```javascript
+    // Get authentication options
+    const options = await fetch(
+      'https://api.fluxer.app/api/v1/auth/login/mfa/webauthn/authentication-options',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ticket: mfaTicket })
+      }
+    ).then(r => r.json());
+    
+    // Use WebAuthn API to get credential
+    const credential = await navigator.credentials.get({
+      publicKey: options
+    });
+    
+    // Verify credential
+    await fetch('https://api.fluxer.app/api/v1/auth/login/mfa/webauthn', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        response: credential,
+        challenge: options.challenge,
+        ticket: mfaTicket
+      })
+    });
+    ```
+  </Tab>
+</Tabs>
+
+### SSO (Single Sign-On)
+
+Fluxer supports OAuth2-based SSO with Bluesky:
+
+```javascript
+// Initiate SSO
+const { session_url } = await fetch(
+  'https://api.fluxer.app/api/v1/auth/sso/start',
+  {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ provider: 'bluesky' })
+  }
+).then(r => r.json());
+
+// Redirect user to session_url
+window.location.href = session_url;
+
+// After OAuth callback, complete SSO
+const { token, user_id } = await fetch(
+  'https://api.fluxer.app/api/v1/auth/sso/complete',
+  {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code: authorizationCode })
+  }
+).then(r => r.json());
+```
+
+## Session Management
+
+User sessions are token-based with the following lifecycle:
+
+### Creating Sessions
+
+Sessions are created on:
+- Successful login
+- Registration completion
+- Password reset
+- OAuth2 authorization
+
+Each session receives a unique token for authentication.
+
+### Session Details
+
+Fetch active sessions:
+
+```javascript
+const sessions = await fetch('https://api.fluxer.app/api/v1/auth/sessions', {
+  headers: { 'Authorization': `Bearer ${userToken}` }
+}).then(r => r.json());
+```
+
+<Accordion title="Sessions Response">
+  ```json
+  [
+    {
+      "id_hash": "abc123...",
+      "client_info": {
+        "os": "Windows 10",
+        "browser": "Chrome 120",
+        "device": "Desktop"
+      },
+      "created_at": "2026-03-01T12:00:00Z",
+      "last_used_at": "2026-03-04T10:30:00Z"
+    }
+  ]
+  ```
+</Accordion>
+
+### Logging Out
+
+Revoke specific sessions:
+
+```javascript
+// Logout current session
+await fetch('https://api.fluxer.app/api/v1/auth/logout', {
+  method: 'POST',
+  headers: { 'Authorization': `Bearer ${userToken}` }
+});
+
+// Logout all sessions
+await fetch('https://api.fluxer.app/api/v1/auth/sessions/logout', {
+  method: 'POST',
+  headers: {
+    'Authorization': `Bearer ${userToken}`,
+    'Content-Type': 'application/json'
+  },
+  body: JSON.stringify({
+    session_id_hashes: ['hash1', 'hash2'],
+    password: 'user_password' // Required for sudo mode
+  })
+});
+```
+
+## Security Best Practices
+
+<AccordionGroup>
+  <Accordion title="Store Tokens Securely">
+    **Don't:**
+    - Hardcode tokens in source code
+    - Commit tokens to version control
+    - Log tokens in application logs
+    - Send tokens in URL parameters
+    
+    **Do:**
+    - Use environment variables
+    - Use secret management services
+    - Encrypt tokens at rest
+    - Rotate tokens periodically
+  </Accordion>
+  
+  <Accordion title="Implement Token Rotation">
+    For OAuth2 applications:
+    - Refresh access tokens before expiry
+    - Store refresh tokens securely
+    - Handle refresh failures gracefully
+    - Invalidate old tokens after rotation
+    
+    For bot tokens:
+    - Rotate on suspected compromise
+    - Use different tokens per environment
+    - Monitor for unauthorized usage
+  </Accordion>
+  
+  <Accordion title="Validate Scopes">
+    - Request minimum required scopes
+    - Validate granted scopes match requested
+    - Handle scope changes gracefully
+    - Document required scopes for users
+  </Accordion>
+  
+  <Accordion title="Monitor Authentication">
+    - Log authentication attempts
+    - Track failed login attempts
+    - Alert on suspicious activity
+    - Implement rate limiting
+  </Accordion>
+</AccordionGroup>
+
+## Authentication Comparison
+
+| Feature | Bot Tokens | OAuth2 Access Tokens | User Sessions |
+|---------|------------|---------------------|---------------|
+| **Lifetime** | Permanent | 7 days | Until logout |
+| **Refresh** | Not needed | Refresh token | Re-login |
+| **Use Case** | Bots & services | Third-party apps | Direct users |
+| **Prefix** | `Bot` | `Bearer` | `Bearer` |
+| **Scopes** | Full bot access | User-granted | Full user access |
+| **Revocation** | Manual reset | Automatic or manual | Logout |
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Make API Calls" icon="code" href="/quickstart">
+    Use your tokens to interact with the Fluxer API
+  </Card>
+  <Card title="API Reference" icon="book" href="/api-reference/introduction">
+    Browse all available endpoints
+  </Card>
+  <Card title="OAuth2 Deep Dive" icon="key" href="/topics/oauth2">
+    Advanced OAuth2 flows and patterns
+  </Card>
+  <Card title="Rate Limits" icon="gauge" href="/topics/rate-limits">
+    Understand API rate limiting
+  </Card>
+</CardGroup>

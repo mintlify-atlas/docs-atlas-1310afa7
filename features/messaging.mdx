@@ -1,0 +1,382 @@
+---
+title: "Real-Time Messaging"
+description: "Learn about Fluxer's powerful messaging system with reactions, threads, and typing indicators"
+icon: "message"
+---
+
+## Overview
+
+Fluxer provides a comprehensive real-time messaging system that supports rich interactions, enabling users to communicate effectively across communities and direct messages.
+
+## Core Messaging Features
+
+<CardGroup cols={2}>
+  <Card title="Text Messages" icon="comment">
+    Send rich text messages with markdown formatting, mentions, and emojis
+  </Card>
+  <Card title="Message Reactions" icon="face-smile">
+    React to messages with custom and Unicode emojis
+  </Card>
+  <Card title="Message Replies" icon="reply">
+    Reply to specific messages to maintain conversation context
+  </Card>
+  <Card title="Typing Indicators" icon="ellipsis">
+    Show real-time typing status to other users in the channel
+  </Card>
+</CardGroup>
+
+## Message Reactions
+
+Reactions allow users to respond to messages with emojis without sending a full message.
+
+### Adding Reactions
+
+<CodeGroup>
+```typescript API Service
+// MessageReactionService handles all reaction operations
+await messageReactionService.addReaction({
+  authChannel,
+  messageId,
+  emoji: '👍', // Unicode emoji or 'name:id' for custom emojis
+  userId,
+  sessionId
+});
+```
+
+```typescript Client Action
+import {ReactionActionCreators} from '@app/actions/ReactionActionCreators';
+
+// Add reaction from the client
+ReactionActionCreators.addReaction({
+  channelId,
+  messageId,
+  emoji: { name: '👍' }
+});
+```
+</CodeGroup>
+
+### Reaction Limits
+
+Fluxer enforces configurable limits on reactions:
+
+<AccordionGroup>
+  <Accordion title="Maximum Reactions Per Message">
+    Default: 20 unique emoji reactions per message. Can be configured via `max_reactions_per_message` limit.
+  </Accordion>
+  
+  <Accordion title="Maximum Users Per Reaction">
+    Default: 100 users can react with the same emoji. Configurable via `max_users_per_message_reaction`.
+  </Accordion>
+  
+  <Accordion title="Custom Emoji Permissions">
+    Users need `USE_EXTERNAL_EMOJIS` permission to use custom emojis from other communities. Premium features can enable global emoji usage.
+  </Accordion>
+</AccordionGroup>
+
+### Fetching Reaction Users
+
+```typescript
+// Get users who reacted with a specific emoji
+const users = await messageReactionService.getUsersForReaction({
+  authChannel,
+  messageId,
+  emoji: '👍',
+  limit: 25,
+  after: lastUserId, // For pagination
+  userId
+});
+```
+
+### Removing Reactions
+
+<Tabs>
+  <Tab title="Remove Own Reaction">
+    ```typescript
+    await messageReactionService.removeReaction({
+      authChannel,
+      messageId,
+      emoji: '👍',
+      targetId: userId, // Same as actorId
+      actorId: userId
+    });
+    ```
+  </Tab>
+  
+  <Tab title="Remove Others' Reactions (Moderator)">
+    ```typescript
+    // Requires MANAGE_MESSAGES permission or message ownership
+    await messageReactionService.removeReaction({
+      authChannel,
+      messageId,
+      emoji: '👍',
+      targetId: otherUserId,
+      actorId: moderatorId
+    });
+    ```
+  </Tab>
+  
+  <Tab title="Clear All Reactions">
+    ```typescript
+    // Remove all reactions from a message
+    await messageReactionService.removeAllReactions({
+      authChannel,
+      messageId,
+      actorId: moderatorId
+    });
+    
+    // Remove all reactions for a specific emoji
+    await messageReactionService.removeAllReactionsForEmoji({
+      authChannel,
+      messageId,
+      emoji: '👍',
+      actorId: moderatorId
+    });
+    ```
+  </Tab>
+</Tabs>
+
+## Message Replies and Threading
+
+Maintain conversation context with message replies and references.
+
+### Creating Reply Messages
+
+```typescript
+// Send a reply to an existing message
+const message = await messageSendService.sendMessage({
+  user,
+  channelId,
+  data: {
+    content: 'This is a reply!',
+    message_reference: {
+      message_id: originalMessageId,
+      type: MessageReferenceTypes.DEFAULT // Standard reply
+    }
+  },
+  requestCache
+});
+```
+
+### Message Forwarding
+
+<Info>
+Fluxer supports message forwarding, which creates snapshots of original messages when shared to different channels.
+</Info>
+
+```typescript
+// Forward a message to another channel
+const forwardedMessage = await messageSendService.sendMessage({
+  user,
+  channelId: targetChannelId,
+  data: {
+    message_reference: {
+      message_id: sourceMessageId,
+      channel_id: sourceChannelId,
+      guild_id: sourceGuildId,
+      type: MessageReferenceTypes.FORWARD
+    }
+  },
+  requestCache
+});
+```
+
+<Warning>
+Forwarded messages cannot contain additional content, embeds, or attachments. They preserve the original message content as a snapshot.
+</Warning>
+
+## Typing Indicators
+
+Show real-time typing status to improve user experience and conversation flow.
+
+### Sending Typing Events
+
+```typescript
+// Trigger typing indicator (lasts ~8 seconds)
+POST /channels/{channel_id}/typing
+
+// Gateway event dispatched to channel members
+{
+  "event": "TYPING_START",
+  "data": {
+    "channel_id": "123456789",
+    "user_id": "987654321",
+    "timestamp": 1234567890
+  }
+}
+```
+
+### Client Implementation
+
+<CodeGroup>
+```typescript React Hook
+import {useTypingIndicator} from '@app/hooks/useTypingIndicator';
+
+function MessageInput({ channelId }) {
+  const {sendTyping} = useTypingIndicator(channelId);
+  
+  const handleInputChange = (e) => {
+    sendTyping(); // Automatically throttled
+    // Handle input...
+  };
+}
+```
+
+```typescript Store
+import {TypingStore} from '@app/stores/TypingStore';
+
+// Get users currently typing in a channel
+const typingUsers = TypingStore.getTypingUsers(channelId);
+
+// Display modes (configurable)
+enum ChannelTypingIndicatorMode {
+  AVATARS = 0,      // Show user avatars
+  INDICATOR_ONLY = 1, // Show dot indicator only
+  HIDDEN = 2        // Don't show typing indicators
+}
+```
+</CodeGroup>
+
+## Mentions and Notifications
+
+Fluxer supports rich mention capabilities for users, roles, and special mentions.
+
+### Mention Types
+
+<CardGroup cols={3}>
+  <Card title="User Mentions" icon="at">
+    `@username` - Mention specific users
+  </Card>
+  <Card title="Role Mentions" icon="users">
+    `@role` - Mention all users with a role
+  </Card>
+  <Card title="Everyone/Here" icon="bullhorn">
+    `@everyone` or `@here` - Notify all members
+  </Card>
+</CardGroup>
+
+### Controlling Mentions
+
+```typescript
+const message = await messageSendService.sendMessage({
+  user,
+  channelId,
+  data: {
+    content: 'Hello @user1 and @role1!',
+    allowed_mentions: {
+      parse: ['users'], // Only parse user mentions
+      users: [userId1], // Specific users to mention
+      roles: [], // No role mentions allowed
+      replied_user: false // Don't mention replied user
+    }
+  },
+  requestCache
+});
+```
+
+## Permission Requirements
+
+<ResponseField name="SEND_MESSAGES" type="Permission" required>
+  Required to send messages in guild channels
+</ResponseField>
+
+<ResponseField name="ADD_REACTIONS" type="Permission">
+  Required to add new reaction types (first reactor)
+</ResponseField>
+
+<ResponseField name="MANAGE_MESSAGES" type="Permission">
+  Required to remove others' reactions or clear all reactions
+</ResponseField>
+
+<ResponseField name="MENTION_EVERYONE" type="Permission">
+  Required to use @everyone, @here, or mention roles
+</ResponseField>
+
+<ResponseField name="READ_MESSAGE_HISTORY" type="Permission">
+  Required to interact with messages outside the history cutoff
+</ResponseField>
+
+## Gateway Events
+
+Real-time messaging uses WebSocket events for instant updates:
+
+<AccordionGroup>
+  <Accordion title="MESSAGE_CREATE">
+    Dispatched when a new message is sent
+    ```json
+    {
+      "t": "MESSAGE_CREATE",
+      "d": {
+        "id": "123456789",
+        "channel_id": "987654321",
+        "author": {...},
+        "content": "Hello world!",
+        "timestamp": "2026-03-04T00:00:00.000Z"
+      }
+    }
+    ```
+  </Accordion>
+  
+  <Accordion title="MESSAGE_REACTION_ADD">
+    Dispatched when a reaction is added
+    ```json
+    {
+      "t": "MESSAGE_REACTION_ADD",
+      "d": {
+        "channel_id": "987654321",
+        "message_id": "123456789",
+        "user_id": "111222333",
+        "emoji": { "name": "👍" }
+      }
+    }
+    ```
+  </Accordion>
+  
+  <Accordion title="MESSAGE_REACTION_REMOVE">
+    Dispatched when a reaction is removed
+  </Accordion>
+  
+  <Accordion title="MESSAGE_REACTION_REMOVE_ALL">
+    Dispatched when all reactions are cleared from a message
+  </Accordion>
+  
+  <Accordion title="TYPING_START">
+    Dispatched when a user starts typing
+  </Accordion>
+</AccordionGroup>
+
+## Best Practices
+
+<Steps>
+  <Step title="Throttle Typing Indicators">
+    Only send typing events every 5-8 seconds to avoid excessive API calls and gateway traffic.
+  </Step>
+  
+  <Step title="Validate Permissions">
+    Always check permissions before attempting to react or send messages to avoid errors.
+  </Step>
+  
+  <Step title="Handle Reaction Limits">
+    Implement UI feedback when reaction limits are reached to inform users why their action failed.
+  </Step>
+  
+  <Step title="Use Allowed Mentions">
+    Always specify `allowed_mentions` to prevent unintended mass mentions and spam.
+  </Step>
+</Steps>
+
+## Related Resources
+
+<CardGroup cols={2}>
+  <Card title="Custom Expressions" icon="face-laugh" href="/features/custom-expressions">
+    Learn about custom emojis and stickers
+  </Card>
+  <Card title="Communities" icon="users" href="/features/communities">
+    Understand guild channels and organization
+  </Card>
+  <Card title="Media & Embeds" icon="image" href="/features/media-and-embeds">
+    Add rich media to your messages
+  </Card>
+  <Card title="API Reference" icon="code" href="/api-reference">
+    Complete API documentation
+  </Card>
+</CardGroup>

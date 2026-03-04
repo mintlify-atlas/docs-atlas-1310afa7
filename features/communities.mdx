@@ -1,0 +1,512 @@
+---
+title: 'Communities (Guilds)'
+description: 'Build and manage communities with channels, categories, roles, and permissions'
+icon: 'users'
+---
+
+## Overview
+
+Communities (also called guilds) are the foundation of Fluxer's organization system. They provide structured spaces where members can communicate through text, voice, and video channels with granular permission controls.
+
+## Guild Structure
+
+<CardGroup cols={2}>
+  <Card title="Channels" icon="hashtag">
+    Text, voice, and announcement channels organized by category
+  </Card>
+  <Card title="Roles & Permissions" icon="shield-halved">
+    Hierarchical role system with granular permission control
+  </Card>
+  <Card title="Members" icon="user-group">
+    User membership with custom nicknames and roles
+  </Card>
+  <Card title="Customization" icon="palette">
+    Icons, banners, splash screens, and branding
+  </Card>
+</CardGroup>
+
+## Creating a Guild
+
+```typescript
+import {GuildService} from '@fluxer/api/src/guild/GuildService';
+
+const guild = await guildService.createGuild({
+  user,
+  name: 'My Awesome Community',
+  icon: 'data:image/png;base64,...', // Optional
+  channels: [
+    {
+      name: 'general',
+      type: ChannelTypes.GUILD_TEXT
+    },
+    {
+      name: 'Voice',
+      type: ChannelTypes.GUILD_VOICE
+    }
+  ]
+});
+```
+
+<Info>
+New guilds automatically create a default role (`@everyone`) and a system channel for announcements.
+</Info>
+
+## Channels
+
+Channels are the primary communication spaces within guilds.
+
+### Channel Types
+
+<Tabs>
+  <Tab title="Text Channels">
+    ```typescript
+    const textChannel = await channelService.createGuildChannel({
+      guildId,
+      name: 'general-chat',
+      type: ChannelTypes.GUILD_TEXT,
+      topic: 'General discussion',
+      position: 0,
+      parentId: categoryId, // Optional: place in category
+      rateLimitPerUser: 5, // Slowmode: 5 seconds
+      nsfw: false
+    });
+    ```
+    
+    **Features:**
+    - Markdown-formatted messages
+    - Rich embeds and attachments
+    - Reactions and threads
+    - Message history and search
+    - Slowmode rate limiting
+  </Tab>
+  
+  <Tab title="Voice Channels">
+    ```typescript
+    const voiceChannel = await channelService.createGuildChannel({
+      guildId,
+      name: 'General Voice',
+      type: ChannelTypes.GUILD_VOICE,
+      position: 1,
+      parentId: categoryId,
+      bitrate: 64000, // 64 kbps
+      userLimit: 10, // Max 10 users
+      rtcRegion: 'us-east' // Preferred voice region
+    });
+    ```
+    
+    **Features:**
+    - Real-time voice communication
+    - Video and screen sharing
+    - Regional voice servers
+    - User limits and bitrate controls
+    - Permission-based speak/stream access
+  </Tab>
+  
+  <Tab title="Categories">
+    ```typescript
+    const category = await channelService.createGuildChannel({
+      guildId,
+      name: 'Community Channels',
+      type: ChannelTypes.GUILD_CATEGORY,
+      position: 0
+    });
+    
+    // Channels inherit category permissions by default
+    ```
+    
+    **Purpose:**
+    - Organize related channels
+    - Apply bulk permission overrides
+    - Collapse/expand channel groups in UI
+  </Tab>
+  
+  <Tab title="Announcement Channels">
+    ```typescript
+    const announcementChannel = await channelService.createGuildChannel({
+      guildId,
+      name: 'announcements',
+      type: ChannelTypes.GUILD_ANNOUNCEMENT,
+      topic: 'Important community updates'
+    });
+    ```
+    
+    **Use Cases:**
+    - Server announcements
+    - One-way communication
+    - Crossposting to other guilds
+  </Tab>
+</Tabs>
+
+### Channel Organization
+
+<Steps>
+  <Step title="Create Categories">
+    Organize channels into logical groups like "Text Channels", "Voice Channels", "Community".
+  </Step>
+  
+  <Step title="Set Positions">
+    Use the `position` field to order channels within categories. Lower numbers appear first.
+  </Step>
+  
+  <Step title="Configure Permissions">
+    Set category-level permissions that children inherit, then override specific channels as needed.
+  </Step>
+  
+  <Step title="Apply Naming Convention">
+    Use consistent naming: `#general`, `#announcements`, `Voice Chat`, `AFK`.
+  </Step>
+</Steps>
+
+## Roles and Permissions
+
+Roles define what members can do within the guild.
+
+### Role Hierarchy
+
+```typescript
+// Higher position = higher in hierarchy
+const adminRole = await roleService.createRole({
+  guildId,
+  name: 'Admin',
+  color: 0xE74C3C, // Red
+  position: 10,
+  permissions: {
+    ADMINISTRATOR: true // Grants all permissions
+  },
+  hoist: true, // Display separately in member list
+  mentionable: true
+});
+
+const moderatorRole = await roleService.createRole({
+  guildId,
+  name: 'Moderator',
+  color: 0x3498DB, // Blue
+  position: 5,
+  permissions: {
+    MANAGE_MESSAGES: true,
+    KICK_MEMBERS: true,
+    BAN_MEMBERS: true,
+    MUTE_MEMBERS: true
+  },
+  hoist: true
+});
+```
+
+### Permission System
+
+Fluxer uses a hierarchical permission system:
+
+<Steps>
+  <Step title="Base Permissions">
+    Guild-level permissions from the `@everyone` role
+  </Step>
+  
+  <Step title="Role Permissions">
+    Permissions from assigned roles (additive - higher roles override)
+  </Step>
+  
+  <Step title="Channel Overrides">
+    Channel-specific permission overrides for roles or members
+  </Step>
+  
+  <Step title="Permission Resolution">
+    `ADMINISTRATOR` permission bypasses all checks
+  </Step>
+</Steps>
+
+### Common Permissions
+
+<AccordionGroup>
+  <Accordion title="Administrative Permissions">
+    - `ADMINISTRATOR` - All permissions, bypasses channel overrides
+    - `MANAGE_GUILD` - Modify guild settings
+    - `MANAGE_ROLES` - Create and assign roles
+    - `MANAGE_CHANNELS` - Create, edit, delete channels
+    - `MANAGE_WEBHOOKS` - Manage webhooks
+    - `MANAGE_EXPRESSIONS` - Manage custom emojis and stickers
+  </Accordion>
+  
+  <Accordion title="Moderation Permissions">
+    - `KICK_MEMBERS` - Remove members from guild
+    - `BAN_MEMBERS` - Ban members from guild
+    - `TIMEOUT_MEMBERS` - Temporarily restrict member communication
+    - `MANAGE_MESSAGES` - Delete messages, pin messages
+    - `MANAGE_NICKNAMES` - Change other members' nicknames
+    - `MUTE_MEMBERS` - Server mute in voice channels
+    - `DEAFEN_MEMBERS` - Server deafen in voice channels
+    - `MOVE_MEMBERS` - Move members between voice channels
+  </Accordion>
+  
+  <Accordion title="General Permissions">
+    - `VIEW_CHANNEL` - See channels
+    - `SEND_MESSAGES` - Send messages in text channels
+    - `EMBED_LINKS` - Embed links in messages
+    - `ATTACH_FILES` - Upload files
+    - `ADD_REACTIONS` - React to messages
+    - `USE_EXTERNAL_EMOJIS` - Use emojis from other guilds
+    - `MENTION_EVERYONE` - Use @everyone and @here
+    - `READ_MESSAGE_HISTORY` - View old messages
+    - `CONNECT` - Join voice channels
+    - `SPEAK` - Speak in voice channels
+    - `STREAM` - Screen share/stream
+    - `VIDEO` - Use video in voice channels
+  </Accordion>
+</AccordionGroup>
+
+### Channel Permission Overrides
+
+```typescript
+import {ChannelPermissionOverwrite} from '@fluxer/api/src/models/ChannelPermissionOverwrite';
+
+// Deny @everyone from sending messages in announcements
+await channelService.updateChannel({
+  channelId: announcementChannelId,
+  permissionOverwrites: [
+    {
+      id: everyoneRoleId,
+      type: 0, // Role
+      allow: Permissions.VIEW_CHANNEL,
+      deny: Permissions.SEND_MESSAGES
+    },
+    {
+      id: moderatorRoleId,
+      type: 0,
+      allow: Permissions.SEND_MESSAGES | Permissions.MANAGE_MESSAGES,
+      deny: 0n
+    }
+  ]
+});
+```
+
+## Member Management
+
+### Adding Members
+
+```typescript
+// Members join via invite links
+const invite = await inviteService.createInvite({
+  channelId,
+  maxAge: 86400, // 24 hours
+  maxUses: 10,
+  temporary: false
+});
+
+// Use invite code: /invite/{code}
+```
+
+### Assigning Roles
+
+```typescript
+await guildMemberService.addRole({
+  guildId,
+  userId: memberId,
+  roleId: moderatorRoleId
+});
+
+await guildMemberService.removeRole({
+  guildId,
+  userId: memberId,
+  roleId: roleId
+});
+```
+
+### Member Moderation
+
+<CodeGroup>
+```typescript Timeout
+// Timeout (mute) a member
+await guildMemberService.updateMember({
+  guildId,
+  userId: memberId,
+  communicationDisabledUntil: new Date(Date.now() + 3600000) // 1 hour
+});
+```
+
+```typescript Kick
+// Remove member from guild
+await guildMemberService.removeMember({
+  guildId,
+  userId: memberId,
+  reason: 'Violated community guidelines'
+});
+```
+
+```typescript Ban
+// Ban member from guild
+await guildBanService.createBan({
+  guildId,
+  userId: memberId,
+  reason: 'Spam',
+  deleteMessageSeconds: 86400 // Delete last 24h of messages
+});
+```
+</CodeGroup>
+
+## Guild Features
+
+Guilds can have premium features that unlock additional capabilities:
+
+<CardGroup cols={2}>
+  <Card title="MORE_EMOJI" icon="face-smile">
+    Increased emoji slots (100 static, 100 animated)
+  </Card>
+  <Card title="MORE_STICKERS" icon="note-sticky">
+    Increased sticker slots (100)
+  </Card>
+  <Card title="UNLIMITED_EMOJI" icon="infinity">
+    Unlimited emoji and sticker slots
+  </Card>
+  <Card title="VANITY_URL" icon="link">
+    Custom invite URL: fluxer.gg/yourcommunity
+  </Card>
+  <Card title="BANNER" icon="image">
+    Guild banner images
+  </Card>
+  <Card title="INVITE_SPLASH" icon="images">
+    Custom splash screen on invites
+  </Card>
+</CardGroup>
+
+```typescript
+// Check guild features
+if (guild.features.includes(GuildFeatures.MORE_EMOJI)) {
+  // Allow more emojis
+}
+
+if (guild.features.includes(GuildFeatures.VANITY_URL)) {
+  // Show vanity URL settings
+}
+```
+
+## Guild Customization
+
+### Visual Branding
+
+<Tabs>
+  <Tab title="Icon">
+    ```typescript
+    await guildService.updateGuild({
+      guildId,
+      icon: 'data:image/png;base64,...' // 1024x1024 recommended
+    });
+    ```
+  </Tab>
+  
+  <Tab title="Banner">
+    ```typescript
+    // Requires BANNER feature
+    await guildService.updateGuild({
+      guildId,
+      banner: 'data:image/png;base64,...', // 960x540 recommended
+      bannerWidth: 960,
+      bannerHeight: 540
+    });
+    ```
+  </Tab>
+  
+  <Tab title="Splash">
+    ```typescript
+    // Requires INVITE_SPLASH feature
+    await guildService.updateGuild({
+      guildId,
+      splash: 'data:image/png;base64,...',
+      splashWidth: 1920,
+      splashHeight: 1080,
+      splashCardAlignment: GuildSplashCardAlignment.CENTER
+    });
+    ```
+  </Tab>
+</Tabs>
+
+### System Channels
+
+```typescript
+await guildService.updateGuild({
+  guildId,
+  systemChannelId: channelId,
+  systemChannelFlags: SystemChannelFlags.SUPPRESS_JOIN_NOTIFICATIONS,
+  rulesChannelId: rulesChannelId, // For community guidelines
+  afkChannelId: afkVoiceChannelId,
+  afkTimeout: 300 // 5 minutes
+});
+```
+
+## Disabled Operations
+
+Guild owners can temporarily disable certain features:
+
+```typescript
+import {GuildOperations} from '@fluxer/constants/src/GuildConstants';
+
+await guildService.updateGuild({
+  guildId,
+  disabledOperations: GuildOperations.SEND_MESSAGE | GuildOperations.REACTIONS
+});
+
+// Check if operation is disabled
+if (guild.disabledOperations & GuildOperations.SEND_MESSAGE) {
+  throw new FeatureTemporarilyDisabledError();
+}
+```
+
+## Message History Cutoff
+
+Control how far back members can read messages:
+
+```typescript
+// Set history cutoff to 30 days ago
+await guildService.updateGuild({
+  guildId,
+  messageHistoryCutoff: new Date(Date.now() - 30 * 86400000)
+});
+
+// Members without READ_MESSAGE_HISTORY permission
+// can only see messages after this date
+```
+
+## Best Practices
+
+<Steps>
+  <Step title="Plan Your Structure">
+    Design channel categories and roles before inviting members. It's harder to reorganize a populated guild.
+  </Step>
+  
+  <Step title="Use Role Hierarchy">
+    Keep admin roles at the top, moderation in the middle, and member roles at the bottom. This prevents privilege escalation.
+  </Step>
+  
+  <Step title="Set Clear Permissions">
+    Use channel overrides sparingly. Most permissions should come from roles for easier management.
+  </Step>
+  
+  <Step title="Create Welcome Channels">
+    Set up a read-only rules/welcome channel with important information for new members.
+  </Step>
+  
+  <Step title="Monitor Audit Logs">
+    Enable audit log indexing to track administrative actions and changes.
+    ```typescript
+    await guildService.updateGuild({
+      guildId,
+      auditLogsIndexedAt: new Date()
+    });
+    ```
+  </Step>
+</Steps>
+
+## Related Resources
+
+<CardGroup cols={2}>
+  <Card title="Voice & Video" icon="video" href="/features/voice-and-video">
+    Learn about voice channels and calls
+  </Card>
+  <Card title="Messaging" icon="message" href="/features/messaging">
+    Understand messaging in guild channels
+  </Card>
+  <Card title="Custom Expressions" icon="face-laugh" href="/features/custom-expressions">
+    Add custom emojis and stickers
+  </Card>
+  <Card title="API Reference" icon="code" href="/api-reference">
+    Complete API documentation
+  </Card>
+</CardGroup>

@@ -1,0 +1,481 @@
+---
+title: 'Expression Resource'
+description: 'Custom emojis and stickers structure'
+---
+
+# Expression Resource
+
+Expressions include custom emojis and stickers that enhance communication in Fluxer.
+
+## Custom Emoji
+
+Custom emojis are user-uploaded images that can be used in messages within a guild.
+
+### Guild Emoji Object
+
+<ResponseField name="id" type="Snowflake" required>
+  Unique emoji identifier
+</ResponseField>
+
+<ResponseField name="guild_id" type="Snowflake" required>
+  Guild where the emoji exists
+</ResponseField>
+
+<ResponseField name="name" type="string" required>
+  Emoji name (2-32 characters, alphanumeric + underscores)
+</ResponseField>
+
+<ResponseField name="creator_id" type="Snowflake" required>
+  User who created the emoji
+</ResponseField>
+
+<ResponseField name="user" type="User object">
+  User object of the creator
+</ResponseField>
+
+<ResponseField name="animated" type="boolean" default="false">
+  Whether the emoji is animated (GIF)
+</ResponseField>
+
+<ResponseField name="url" type="string" required>
+  CDN URL for the emoji image
+</ResponseField>
+
+<ResponseField name="version" type="integer" required>
+  Version for optimistic concurrency control
+</ResponseField>
+
+### Example Emoji
+
+```json
+{
+  "id": "888999000111222333",
+  "guild_id": "987654321098765432",
+  "name": "fluxer_love",
+  "creator_id": "123456789012345678",
+  "user": {
+    "id": "123456789012345678",
+    "username": "creator",
+    "discriminator": 1234
+  },
+  "animated": false,
+  "url": "https://cdn.fluxer.chat/emojis/888999000111222333.png",
+  "version": 1
+}
+```
+
+## Custom Stickers
+
+Stickers are larger images that can be sent as standalone messages.
+
+### Guild Sticker Object
+
+<ResponseField name="id" type="Snowflake" required>
+  Unique sticker identifier
+</ResponseField>
+
+<ResponseField name="guild_id" type="Snowflake" required>
+  Guild where the sticker exists
+</ResponseField>
+
+<ResponseField name="name" type="string" required>
+  Sticker name (2-30 characters)
+</ResponseField>
+
+<ResponseField name="description" type="string | null">
+  Sticker description (max 100 characters)
+</ResponseField>
+
+<ResponseField name="tags" type="array of strings">
+  Search tags for the sticker (max 20)
+</ResponseField>
+
+<ResponseField name="animated" type="boolean" required>
+  Whether the sticker is animated (APNG or GIF)
+</ResponseField>
+
+<ResponseField name="creator_id" type="Snowflake" required>
+  User who created the sticker
+</ResponseField>
+
+<ResponseField name="user" type="User object">
+  User object of the creator
+</ResponseField>
+
+<ResponseField name="format_type" type="integer" required>
+  Sticker format: 1 (PNG), 2 (APNG), 3 (LOTTIE), 4 (GIF)
+</ResponseField>
+
+<ResponseField name="url" type="string" required>
+  CDN URL for the sticker
+</ResponseField>
+
+<ResponseField name="version" type="integer" required>
+  Version for optimistic concurrency control
+</ResponseField>
+
+### Example Sticker
+
+```json
+{
+  "id": "999000111222333444",
+  "guild_id": "987654321098765432",
+  "name": "happy_dance",
+  "description": "Dancing happily",
+  "tags": ["happy", "dance", "celebration"],
+  "animated": true,
+  "creator_id": "123456789012345678",
+  "user": {
+    "id": "123456789012345678",
+    "username": "creator"
+  },
+  "format_type": 2,
+  "url": "https://cdn.fluxer.chat/stickers/999000111222333444.png",
+  "version": 1
+}
+```
+
+## Sticker Format Types
+
+<ParamField name="PNG" type="1">
+  Static PNG image
+</ParamField>
+
+<ParamField name="APNG" type="2">
+  Animated PNG (recommended for animated stickers)
+</ParamField>
+
+<ParamField name="LOTTIE" type="3">
+  Lottie JSON animation (vector)
+</ParamField>
+
+<ParamField name="GIF" type="4">
+  Animated GIF
+</ParamField>
+
+## Expression Packs
+
+Expression packs are collections of emojis or stickers that can be shared and installed.
+
+### Expression Pack Object
+
+<ResponseField name="id" type="Snowflake" required>
+  Unique pack identifier
+</ResponseField>
+
+<ResponseField name="type" type="integer" required>
+  Pack type: 1 (emoji), 2 (sticker)
+</ResponseField>
+
+<ResponseField name="name" type="string" required>
+  Pack name (1-50 characters)
+</ResponseField>
+
+<ResponseField name="description" type="string | null">
+  Pack description (max 200 characters)
+</ResponseField>
+
+<ResponseField name="creator_id" type="Snowflake" required>
+  User who created the pack
+</ResponseField>
+
+<ResponseField name="emoji_ids" type="array of Snowflakes">
+  Emoji IDs in the pack (for emoji packs)
+</ResponseField>
+
+<ResponseField name="sticker_ids" type="array of Snowflakes">
+  Sticker IDs in the pack (for sticker packs)
+</ResponseField>
+
+<ResponseField name="icon_hash" type="string | null">
+  Hash of the pack's icon
+</ResponseField>
+
+<ResponseField name="banner_hash" type="string | null">
+  Hash of the pack's banner
+</ResponseField>
+
+<ResponseField name="tags" type="array of strings">
+  Search tags for discovery
+</ResponseField>
+
+<ResponseField name="downloads" type="integer" default="0">
+  Number of times the pack was installed
+</ResponseField>
+
+## Emoji/Sticker Limits
+
+Guilds have limits on custom expressions:
+
+### Base Limits (Free Guilds)
+
+- **Emojis:** 50 slots
+- **Stickers:** 5 slots
+- **Max Size:** 256KB per emoji, 512KB per sticker
+
+### Premium Guild Limits
+
+- **Emojis:** 75 slots (with premium owner)
+- **Stickers:** 8 slots (with premium owner)
+- **Max Size:** 512KB per emoji, 1MB per sticker
+
+### Unlimited Features
+
+Guilds with `UNLIMITED_EMOJI` or `UNLIMITED_STICKERS` features:
+
+- No slot limits
+- Same file size restrictions apply
+
+## Global Expressions
+
+Premium users can use custom emojis and stickers from any guild:
+
+- Requires premium subscription
+- Can use emojis from guilds they're in
+- Works in DMs and other guilds
+- Premium-only feature
+
+## Expression Permissions
+
+### Required Permissions
+
+<ParamField name="MANAGE_EXPRESSIONS" type="1 << 30">
+  Create, edit, and delete emojis/stickers
+</ParamField>
+
+<ParamField name="CREATE_EXPRESSIONS" type="1 << 43">
+  Create new emojis/stickers (but not edit/delete)
+</ParamField>
+
+<ParamField name="USE_EXTERNAL_EMOJIS" type="1 << 18">
+  Use emojis from other guilds (premium users)
+</ParamField>
+
+<ParamField name="USE_EXTERNAL_STICKERS" type="1 << 37">
+  Use stickers from other guilds (premium users)
+</ParamField>
+
+## Emoji Usage in Messages
+
+Emojis in message content use the format:
+
+```
+<:emoji_name:emoji_id>
+```
+
+For animated emojis:
+
+```
+<a:emoji_name:emoji_id>
+```
+
+Example:
+
+```
+I love Fluxer <:fluxer_love:888999000111222333>!
+```
+
+## Sticker Items
+
+When stickers are sent in messages, they're represented as sticker items:
+
+<ResponseField name="id" type="Snowflake" required>
+  Sticker ID
+</ResponseField>
+
+<ResponseField name="name" type="string" required>
+  Sticker name
+</ResponseField>
+
+<ResponseField name="format_type" type="integer" required>
+  Sticker format
+</ResponseField>
+
+## Endpoints
+
+### Get Guild Emojis
+
+```http
+GET /api/v1/guilds/{guild_id}/emojis
+```
+
+Returns all emojis in the guild.
+
+### Get Guild Emoji
+
+```http
+GET /api/v1/guilds/{guild_id}/emojis/{emoji_id}
+```
+
+Returns a specific emoji.
+
+### Create Guild Emoji
+
+```http
+POST /api/v1/guilds/{guild_id}/emojis
+```
+
+Create a custom emoji. Requires `MANAGE_EXPRESSIONS` or `CREATE_EXPRESSIONS` permission.
+
+<ParamField body="name" type="string" required>
+  Emoji name (2-32 characters, alphanumeric + underscores)
+</ParamField>
+
+<ParamField body="image" type="string" required>
+  Base64 encoded image (PNG, JPEG, or GIF)
+</ParamField>
+
+### Modify Guild Emoji
+
+```http
+PATCH /api/v1/guilds/{guild_id}/emojis/{emoji_id}
+```
+
+Update an emoji. Requires `MANAGE_EXPRESSIONS` permission.
+
+<ParamField body="name" type="string">
+  New emoji name
+</ParamField>
+
+### Delete Guild Emoji
+
+```http
+DELETE /api/v1/guilds/{guild_id}/emojis/{emoji_id}
+```
+
+Delete an emoji. Requires `MANAGE_EXPRESSIONS` permission.
+
+### Get Guild Stickers
+
+```http
+GET /api/v1/guilds/{guild_id}/stickers
+```
+
+Returns all stickers in the guild.
+
+### Get Guild Sticker
+
+```http
+GET /api/v1/guilds/{guild_id}/stickers/{sticker_id}
+```
+
+Returns a specific sticker.
+
+### Create Guild Sticker
+
+```http
+POST /api/v1/guilds/{guild_id}/stickers
+```
+
+Create a custom sticker. Requires `MANAGE_EXPRESSIONS` or `CREATE_EXPRESSIONS` permission.
+
+<ParamField body="name" type="string" required>
+  Sticker name (2-30 characters)
+</ParamField>
+
+<ParamField body="description" type="string">
+  Sticker description (max 100 characters)
+</ParamField>
+
+<ParamField body="tags" type="string" required>
+  Comma-separated tags for discovery
+</ParamField>
+
+<ParamField body="file" type="file" required>
+  Sticker file (PNG, APNG, GIF, or Lottie JSON)
+</ParamField>
+
+### Modify Guild Sticker
+
+```http
+PATCH /api/v1/guilds/{guild_id}/stickers/{sticker_id}
+```
+
+Update a sticker. Requires `MANAGE_EXPRESSIONS` permission.
+
+<ParamField body="name" type="string">
+  New sticker name
+</ParamField>
+
+<ParamField body="description" type="string | null">
+  New description
+</ParamField>
+
+<ParamField body="tags" type="string">
+  New comma-separated tags
+</ParamField>
+
+### Delete Guild Sticker
+
+```http
+DELETE /api/v1/guilds/{guild_id}/stickers/{sticker_id}
+```
+
+Delete a sticker. Requires `MANAGE_EXPRESSIONS` permission.
+
+### Get Sticker Packs
+
+```http
+GET /api/v1/sticker-packs
+```
+
+Returns available sticker packs.
+
+<ParamField query="type" type="integer">
+  Filter by type: 1 (emoji), 2 (sticker)
+</ParamField>
+
+<ParamField query="limit" type="integer" default="20">
+  Number of packs to return (1-100)
+</ParamField>
+
+### Get Sticker Pack
+
+```http
+GET /api/v1/sticker-packs/{pack_id}
+```
+
+Returns details about a specific pack.
+
+### Install Expression Pack
+
+```http
+POST /api/v1/guilds/{guild_id}/expression-packs/{pack_id}
+```
+
+Install an expression pack to a guild. Requires `MANAGE_EXPRESSIONS` permission.
+
+## Image Requirements
+
+### Emojis
+
+- **Format:** PNG, JPEG, or GIF
+- **Size:** 256KB max (512KB for premium guilds)
+- **Dimensions:** Recommended 128x128px, max 256x256px
+- **Aspect Ratio:** 1:1 (square)
+- **Animated:** GIF format, max 60 frames
+
+### Stickers
+
+- **Format:** PNG, APNG, GIF, or Lottie JSON
+- **Size:** 512KB max (1MB for premium guilds)
+- **Dimensions:** Recommended 320x320px, max 1024x1024px
+- **Aspect Ratio:** Any, but square recommended
+- **Animated:** APNG or GIF, max 120 frames
+- **Lottie:** Max 500KB JSON file
+
+## Best Practices
+
+1. **Clear names** - Use descriptive, searchable names
+2. **Appropriate tags** - Help users find stickers
+3. **Optimize files** - Compress images to reduce size
+4. **Consistent style** - Match your guild's theme
+5. **Test animations** - Ensure smooth playback
+6. **Respect limits** - Don't waste slots on duplicate expressions
+7. **Credit artists** - Give attribution in descriptions
+
+## Related Resources
+
+- [Messages](/resources/messages) - Using emojis in messages
+- [Guilds](/resources/guilds) - Guild expression limits
+- [Premium](/resources/premium) - Global expression usage

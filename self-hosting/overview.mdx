@@ -1,0 +1,172 @@
+---
+title: Self-Hosting Overview
+description: Run your own Fluxer instance with complete control over your data
+icon: server
+---
+
+Fluxer is a **free and open source instant messaging and VoIP platform** designed for self-hosting. When you run your own instance, every feature is unlocked with no vendor lock-in.
+
+## Why Self-Host?
+
+<CardGroup cols={2}>
+  <Card title="Full Control" icon="lock">
+    Own your data completely. No third-party access to your messages, files, or user information.
+  </Card>
+  <Card title="All Features Unlocked" icon="unlock">
+    Voice, video, search, custom emojis, and all premium features are available in self-hosted deployments.
+  </Card>
+  <Card title="Privacy First" icon="shield-check">
+    Keep communications within your infrastructure. Perfect for sensitive communities and organizations.
+  </Card>
+  <Card title="Customizable" icon="code">
+    Modify and extend Fluxer to meet your specific needs. Licensed under AGPLv3.
+  </Card>
+</CardGroup>
+
+## What You Get
+
+### Core Features
+
+- **Real-time messaging** with typing indicators, reactions, and threaded replies
+- **Voice & video calls** powered by LiveKit with screen sharing support
+- **Rich media** including link previews, attachments, and GIF search
+- **Communities and channels** with granular permission controls
+- **Custom expressions** with emoji and sticker uploads
+- **Full-text search** via Meilisearch or Elasticsearch
+
+### Architecture Flexibility
+
+<Tabs>
+  <Tab title="Monolith Mode (Recommended)">
+    All services run in a single container for simple deployment:
+    
+    - **fluxer_server** - Unified HTTP API, WebSocket gateway, and web app
+    - **valkey** - Redis-compatible cache and coordination
+    - **SQLite** - Embedded database (default)
+    
+    Perfect for small to medium communities (up to ~10,000 users).
+  </Tab>
+  
+  <Tab title="Microservices Mode">
+    Separate services for horizontal scaling:
+    
+    - **fluxer_api** - REST API server
+    - **fluxer_gateway** - WebSocket gateway (Erlang/OTP)
+    - **fluxer_media_proxy** - Media processing and CDN
+    - **fluxer_admin** - Admin panel
+    - **Cassandra** - Distributed database
+    - **NATS** - Message queue and RPC
+    
+    For large-scale deployments with geographic distribution.
+  </Tab>
+</Tabs>
+
+## Deployment Options
+
+<CardGroup cols={2}>
+  <Card title="Docker Compose" icon="docker" href="/self-hosting/quickstart">
+    Quick deployment with `docker compose up`. Recommended for most users.
+  </Card>
+  <Card title="Distributed Setup" icon="network-wired" href="/self-hosting/scaling">
+    Multi-node Cassandra cluster with regional LiveKit servers.
+  </Card>
+</CardGroup>
+
+## System Requirements
+
+### Minimum (Monolith Mode)
+
+- **CPU**: 2 cores
+- **RAM**: 4 GB
+- **Storage**: 20 GB SSD
+- **OS**: Linux (Ubuntu 22.04+, Debian 12+, or RHEL 9+)
+- **Network**: Public IP or reverse proxy with domain
+
+### Recommended (Production)
+
+- **CPU**: 4-8 cores
+- **RAM**: 8-16 GB
+- **Storage**: 100 GB+ SSD (depends on media retention)
+- **Network**: 1 Gbps network, dedicated public IP for voice/video
+
+<Note>
+Voice and video require UDP port access. If deploying behind Cloudflare Tunnels or similar HTTP-only proxies, you'll need to expose UDP ports 3478, 7881, and 50000-50100 directly.
+</Note>
+
+## What's Included
+
+The Fluxer monolith (`ghcr.io/fluxerapp/fluxer-server:stable`) includes:
+
+| Component | Purpose |
+|-----------|----------|
+| **HTTP API** | REST endpoints for all application logic |
+| **WebSocket Gateway** | Real-time message delivery and presence (Erlang) |
+| **Media Proxy** | Image/video processing and CDN |
+| **Admin Panel** | Web-based administration interface |
+| **Marketing Site** | Optional public landing page |
+| **S3-compatible Storage** | Built-in object storage (filesystem-backed) |
+| **Job Queue** | Background task processing |
+
+## Technology Stack
+
+<AccordionGroup>
+  <Accordion title="Backend Services">
+    - **TypeScript** and **Node.js** for HTTP services
+    - **Hono** web framework for all HTTP endpoints
+    - **Erlang/OTP** for the WebSocket gateway (real-time messaging)
+    - **SQLite** (default) or **Cassandra** for data persistence
+  </Accordion>
+  
+  <Accordion title="Infrastructure">
+    - **Valkey** (Redis-compatible) for caching and rate limiting
+    - **Meilisearch** or **Elasticsearch** for full-text search
+    - **LiveKit** for voice and video (optional)
+    - **NATS** for message queuing in microservices mode
+  </Accordion>
+  
+  <Accordion title="Client Application">
+    - **React** and **Electron** for desktop/web
+    - **Rust** compiled to WebAssembly for performance-critical code
+  </Accordion>
+</AccordionGroup>
+
+## License
+
+Fluxer is licensed under **AGPLv3**. You are free to:
+
+- Run the software for any purpose
+- Study and modify the source code
+- Distribute copies and modified versions
+
+<Warning>
+If you modify Fluxer and provide it as a service over a network, you must make your modified source code available under AGPLv3.
+</Warning>
+
+See the [LICENSE](https://github.com/fluxerapp/fluxer/blob/main/LICENSE) for full terms.
+
+## Next Steps
+
+<Steps>
+  <Step title="Quick Start">
+    Follow the [Quick Start Guide](/self-hosting/quickstart) to deploy Fluxer with Docker Compose in under 10 minutes.
+  </Step>
+  
+  <Step title="Configure">
+    Learn about [Configuration Options](/self-hosting/configuration) to customize your instance.
+  </Step>
+  
+  <Step title="Add Voice">
+    Set up [LiveKit for voice and video](/self-hosting/voice-setup) to enable real-time calls.
+  </Step>
+  
+  <Step title="Scale">
+    Review [Scaling Strategies](/self-hosting/scaling) when you're ready to grow.
+  </Step>
+</Steps>
+
+## Getting Help
+
+- **Documentation**: [https://docs.fluxer.app](https://docs.fluxer.app)
+- **Source Code**: [https://github.com/fluxerapp/fluxer](https://github.com/fluxerapp/fluxer)
+- **Security Issues**: [https://fluxer.app/security](https://fluxer.app/security)
+- **Email**: developers@fluxer.app

@@ -1,33 +1,200 @@
 ---
-title: 'Introduction'
-description: 'Example section for showcasing API endpoints'
+title: 'API Introduction'
+description: 'Getting started with the Fluxer HTTP API'
+icon: 'code'
 ---
 
+## Overview
+
+The Fluxer API is a RESTful HTTP API that powers the Fluxer platform. It provides endpoints for authentication, user management, guilds, channels, messaging, and more.
+
+<CardGroup cols={2}>
+  <Card title="Authentication" icon="lock" href="/api-reference/authentication">
+    Learn how to authenticate with the API
+  </Card>
+  <Card title="Endpoints" icon="webhook" href="/api-reference/endpoints">
+    Browse available API endpoints
+  </Card>
+  <Card title="Media Proxy" icon="image" href="/api-reference/media-proxy/overview">
+    Media transformation and delivery
+  </Card>
+  <Card title="Relay Directory" icon="server" href="/api-reference/relay/overview">
+    Voice relay discovery and management
+  </Card>
+</CardGroup>
+
+## Base URLs
+
+The Fluxer API is accessible at different base URLs depending on your deployment:
+
+<CodeGroup>
+```bash Official Instance
+https://api.fluxer.app/v1
+```
+
+```bash Self-Hosted
+https://your-domain.com/v1
+```
+</CodeGroup>
+
 <Note>
-  If you're not looking to build API reference documentation, you can delete
-  this section by removing the api-reference folder.
+  All API endpoints are versioned under the `/v1` prefix. Legacy endpoints without the version prefix are also supported for backward compatibility.
 </Note>
 
-## Welcome
+## API Versioning
 
-There are two ways to build API documentation: [OpenAPI](https://mintlify.com/docs/api-playground/openapi/setup) and [MDX components](https://mintlify.com/docs/api-playground/mdx/configuration). For the starter kit, we are using the following OpenAPI specification.
+The Fluxer API uses URL-based versioning. The current version is `v1`.
 
-<Card
-  title="Plant Store Endpoints"
-  icon="leaf"
-  href="https://github.com/mintlify/starter/blob/main/api-reference/openapi.json"
->
-  View the OpenAPI specification file
-</Card>
+```
+GET /v1/auth/sso/status
+GET /v1/users/@me
+GET /v1/guilds/{guild_id}
+```
 
-## Authentication
+## Request Format
 
-All API endpoints are authenticated using Bearer tokens and picked up from the specification file.
+All API requests should:
+
+- Use HTTPS in production
+- Include appropriate `Content-Type` headers
+- Send JSON-encoded request bodies for POST/PATCH/PUT requests
+- Include authentication headers (see [Authentication](/api-reference/authentication))
+
+### Headers
+
+<ParamField header="Content-Type" type="string" default="application/json">
+  The media type of the request body
+</ParamField>
+
+<ParamField header="Authorization" type="string">
+  Authentication token (for authenticated endpoints)
+</ParamField>
+
+<ParamField header="X-Request-ID" type="string">
+  Optional request ID for tracing (auto-generated if not provided)
+</ParamField>
+
+## Response Format
+
+All API responses are JSON-encoded with appropriate HTTP status codes.
+
+### Success Response
 
 ```json
-"security": [
-  {
-    "bearerAuth": []
-  }
-]
+{
+  "id": "123456789",
+  "username": "fluxer_user",
+  "email": "user@example.com"
+}
 ```
+
+### Error Response
+
+```json
+{
+  "error": "Invalid credentials",
+  "code": "INVALID_CREDENTIALS"
+}
+```
+
+## Status Codes
+
+The API uses standard HTTP status codes:
+
+<ResponseField name="200" type="OK">
+  The request was successful
+</ResponseField>
+
+<ResponseField name="201" type="Created">
+  A new resource was successfully created
+</ResponseField>
+
+<ResponseField name="400" type="Bad Request">
+  The request was invalid or malformed
+</ResponseField>
+
+<ResponseField name="401" type="Unauthorized">
+  Authentication is required or has failed
+</ResponseField>
+
+<ResponseField name="403" type="Forbidden">
+  The authenticated user does not have permission
+</ResponseField>
+
+<ResponseField name="404" type="Not Found">
+  The requested resource was not found
+</ResponseField>
+
+<ResponseField name="429" type="Too Many Requests">
+  Rate limit exceeded
+</ResponseField>
+
+<ResponseField name="500" type="Internal Server Error">
+  An unexpected error occurred on the server
+</ResponseField>
+
+## Rate Limiting
+
+The Fluxer API implements rate limiting to ensure fair usage and platform stability. Rate limits vary by endpoint and authentication status.
+
+<Warning>
+  When you exceed a rate limit, the API returns a `429 Too Many Requests` status code. You should implement exponential backoff in your client.
+</Warning>
+
+### Rate Limit Headers
+
+Rate limit information is included in response headers:
+
+```
+X-RateLimit-Limit: 100
+X-RateLimit-Remaining: 95
+X-RateLimit-Reset: 1614556800
+```
+
+## CORS
+
+The API supports Cross-Origin Resource Sharing (CORS) for browser-based applications. The following origins are allowed:
+
+- Fluxer Web App (`https://app.fluxer.app`)
+- Fluxer Marketing Site (`https://fluxer.app`)
+- Self-hosted instances (configured via `corsOrigins`)
+
+## Telemetry
+
+The API includes telemetry endpoints for monitoring and observability:
+
+```bash
+GET /internal/telemetry
+```
+
+Returns:
+```json
+{
+  "telemetry_enabled": true,
+  "service": "fluxer_api",
+  "timestamp": "2026-03-04T12:00:00Z"
+}
+```
+
+## Development Mode
+
+When running in development mode (`nodeEnv: 'development'`), additional endpoints and features are enabled:
+
+- Test harness endpoints for integration testing
+- Relaxed rate limits
+- Detailed error messages with stack traces
+
+<Tip>
+  Development mode should never be enabled in production environments.
+</Tip>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Authentication" icon="key" href="/api-reference/authentication">
+    Set up authentication for your application
+  </Card>
+  <Card title="Explore Endpoints" icon="map" href="/api-reference/endpoints">
+    Browse available API endpoints by category
+  </Card>
+</CardGroup>
